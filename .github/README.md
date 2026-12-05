@@ -12,9 +12,9 @@ The app runs **entirely on the phone**, with no server and no install step: it i
 
 ```
  EVA01 saber                     Phone (browser)                            Headset
-┌─────────────┐   Bluetooth LE   ┌──────────────────────────────────────┐   ┌───────────┐
+┌─────────────┐   Bluetooth LE    ┌──────────────────────────────────────┐   ┌───────────┐
 │ 6-axis IMU  │ ───────────────▶ │ Web Bluetooth → sensor fusion →      │ ─▶│ stereo    │
-│ (gyro+acc)  │   IMU packets    │ calibration → 3D scene (three.js)    │   │ view      │
+│ (gyro+acc)  │                   │ calibration → 3D scene (three.js)    │   │ view      │
 │ firmware    │ ◀─────────────── │ → game, audio, HUD                   │   │ cardboard │
 └─────────────┘     commands     └──────────────────────────────────────┘   └───────────┘
 ```
