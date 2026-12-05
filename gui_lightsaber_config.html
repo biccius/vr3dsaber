@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex, notranslate">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lightsaber - configurazione</title>
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+<meta name="theme-color" content="#04070d">
+<script src="js/web/store.js"></script>
+<style>
+/* Stessa palette e stessa tipografia del Trainer (index.html).
+   Qui pero' si SCORRE e si scrive: niente touch-action:none, niente
+   overflow:hidden, e i controlli sono grandi abbastanza per il dito. */
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  background:#04070d; color:#cfefff; font-family:'Trebuchet MS',Verdana,sans-serif;
+  padding:16px; padding-bottom:80px; line-height:1.5;
+  padding-left:calc(16px + env(safe-area-inset-left));
+  padding-right:calc(16px + env(safe-area-inset-right));
+}
+h1 {
+  font-size:clamp(16px,4vw,28px); letter-spacing:.18em; color:#eafcff; font-weight:700;
+  text-shadow:0 0 6px #5be9ff,0 0 20px #2bb6ff; margin-bottom:4px;
+}
+.sub { font-size:11px; letter-spacing:.28em; color:#6fb6d8; text-transform:uppercase; margin-bottom:18px; }
+
+.sezione { margin-bottom:22px; }
+.sezione > h2 {
+  font-size:13px; letter-spacing:.26em; text-transform:uppercase; color:#5be9ff;
+  border-bottom:1px solid rgba(91,233,255,.25); padding-bottom:6px; margin-bottom:10px;
+}
+
+details.gruppo {
+  border:1px solid rgba(91,233,255,.18); border-radius:6px;
+  margin-bottom:8px; background:rgba(8,20,30,.5);
+}
+details.gruppo > summary {
+  cursor:pointer; padding:10px 12px; font-size:13px; letter-spacing:.14em;
+  color:#bfeeff; list-style:none; display:flex; align-items:center; gap:10px;
+}
+details.gruppo > summary::-webkit-details-marker { display:none; }
+details.gruppo > summary::before { content:'\25B8'; color:#2bb6ff; transition:transform .15s; }
+details.gruppo[open] > summary::before { transform:rotate(90deg); }
+summary .conta { margin-left:auto; font:10px ui-monospace,Consolas,monospace; color:#4d7c94; }
+summary .reset-gruppo {
+  font:10px 'Trebuchet MS',sans-serif; letter-spacing:.1em; color:#7fa8bc;
+  border:1px solid rgba(91,233,255,.3); background:transparent; border-radius:999px;
+  padding:3px 10px; cursor:pointer;
+}
+summary .reset-gruppo:hover { color:#eafcff; border-color:#5be9ff; }
+
+.par { padding:10px 12px; border-top:1px solid rgba(91,233,255,.10); }
+.par-tit { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
+.par-nome { font:12px ui-monospace,Consolas,monospace; color:#8fe6ff; }
+.par-unita { font-size:10px; color:#4d7c94; }
+.badge {
+  font-size:9px; letter-spacing:.14em; text-transform:uppercase;
+  border-radius:999px; padding:2px 8px; border:1px solid;
+}
+.badge-ric { color:#ffb46b; border-color:#ffb46b66; }
+.badge-gen { color:#9aa7ae; border-color:#9aa7ae55; }
+.par-desc { font-size:11.5px; color:#6c93a8; margin:4px 0 8px; }
+.par-ctrl { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.par-ctrl input[type=range] { flex:1 1 180px; min-width:140px; accent-color:#2bb6ff; }
+.par-ctrl input[type=number], .par-ctrl input[type=text], .par-ctrl select {
+  width:120px; background:#071520; color:#cfefff; border:1px solid rgba(91,233,255,.35);
+  border-radius:4px; padding:6px 8px; font:12px ui-monospace,Consolas,monospace;
+}
+.par-ctrl input[type=text] { width:200px; }
+.par-ctrl input[type=color] {
+  width:52px; height:34px; background:transparent; border:1px solid rgba(91,233,255,.35);
+  border-radius:4px; padding:2px; cursor:pointer;
+}
+.par-def { font:10px ui-monospace,Consolas,monospace; color:#4d7c94; }
+.par-def button {
+  font:10px 'Trebuchet MS',sans-serif; color:#7fa8bc; background:transparent;
+  border:1px solid rgba(91,233,255,.3); border-radius:999px; padding:2px 9px;
+  margin-left:6px; cursor:pointer;
+}
+.par-def button:hover { color:#eafcff; border-color:#5be9ff; }
+
+/* interruttore 0/1 */
+.sw { position:relative; width:52px; height:28px; flex:0 0 52px; }
+.sw input { opacity:0; width:100%; height:100%; margin:0; cursor:pointer; }
+.sw span {
+  position:absolute; inset:0; border-radius:999px; background:#13242f;
+  border:1px solid rgba(91,233,255,.3); pointer-events:none; transition:background .15s;
+}
+.sw span::after {
+  content:''; position:absolute; top:3px; left:3px; width:20px; height:20px;
+  border-radius:50%; background:#4d7c94; transition:transform .15s, background .15s;
+}
+.sw input:checked + span { background:rgba(43,182,255,.28); border-color:#5be9ff; }
+.sw input:checked + span::after { transform:translateX(24px); background:#5be9ff; box-shadow:0 0 8px #5be9ff; }
+.sw-testo { font:11px ui-monospace,Consolas,monospace; color:#6c93a8; }
+
+#stato {
+  position:fixed; left:0; right:0; bottom:0; z-index:10;
+  padding:10px 16px; padding-bottom:calc(10px + env(safe-area-inset-bottom));
+  background:rgba(4,10,16,.95); border-top:1px solid rgba(91,233,255,.2);
+  font-size:12px; color:#6c93a8; display:flex; gap:14px; align-items:center; flex-wrap:wrap;
+}
+#stato .ok { color:#49f08a; }
+#stato .ko { color:#ff8b6b; }
+#stato .pt { font:10px ui-monospace,Consolas,monospace; color:#4d7c94; margin-left:auto; }
+.avviso {
+  background:rgba(40,6,4,.86); border:1px solid #ff6a4a; color:#ffd9cf;
+  border-radius:6px; padding:12px 14px; font-size:13px; margin-bottom:16px;
+}
+code { color:#ffe9a8; font-family:ui-monospace,Consolas,monospace; }
+/* tasto per tornare all'allenamento: stesso stile dei link della pagina
+   iniziale (CONFIGURA, SPADA, REGISTRAZIONI) */
+a.indietro {
+  display:inline-flex; align-items:center; gap:8px; margin-bottom:14px;
+  font-family:'Trebuchet MS',Verdana,sans-serif; font-size:13px; font-weight:400;
+  letter-spacing:.2em; color:#8fd6f5; text-decoration:none; text-shadow:none;
+  padding:7px 14px; border:1px solid #2bb6ff66; border-radius:999px; background:rgba(12,52,80,.3);
+}
+a.indietro:hover { color:#dff6ff; border-color:#5be9ff; }
+a.indietro:active { background:rgba(40,120,170,.6); }
+a.indietro .freccia { font-size:15px; line-height:1; letter-spacing:0; }
+a.nav { color:#8fd6f5; text-decoration:none; border:1px solid #2bb6ff55; border-radius:5px; padding:2px 8px; margin:3px 0 0 6px; display:inline-block; }
+</style>
+</head>
+<body>
+
+<a class="indietro" href="index.html"><span class="freccia">&#8592;</span> TORNA ALL'ALLENAMENTO</a>
+<h1>LIGHTSABER - CONFIGURAZIONE</h1>
+<div class="sub">Salvata in questo browser &middot;
+  <a class="nav" href="config_gui.html">configurazione completa</a></div>
+
+<div id="errore" class="avviso" style="display:none"></div>
+<div id="contenuto"></div>
+
+<div id="stato">
+  <span id="salvataggio">pronto</span>
+  <span id="lettura"></span>
+  <span class="pt" id="conteggio"></span>
+</div>
+
+<script>
+'use strict';
+
+/* ==========================================================================
+   GUI DI TUNING
+
+   Due sorgenti, tenute separate apposta:
+     - i VALORI si leggono da config.txt, esattamente come fanno il Trainer e
+       index.html (fetch diretto, cache-busting);
+     - i MIN/MAX/STEP/UNITA'/DESCRIZIONI si leggono dallo SCHEMA, che sta in
+       index.html dentro #param-schema e si estrae con DOMParser.
+
+   Cosi' lo schema resta in un posto solo. Se questa pagina avesse i suoi
+   limiti, prima o poi permetterebbe di scrivere valori che l'app poi scarta,
+   e il parametro sembrerebbe "non fare niente".
+   ========================================================================== */
+
+var SCHEMA = {};
+var VALORI = {};
+var CONTROLLI = {};      /* chiave -> { set(v), leggi(), el } */
+var inModifica = null;   /* chiave del campo che l'utente sta toccando ORA */
+var pollT = null;
+
+var elContenuto = document.getElementById('contenuto');
+var elErrore = document.getElementById('errore');
+var elSalv = document.getElementById('salvataggio');
+var elLett = document.getElementById('lettura');
+var elConta = document.getElementById('conteggio');
+
+function errore(html) {
+  elErrore.innerHTML = html;
+  elErrore.style.display = html ? 'block' : 'none';
+}
+
+/* --- lettura dello schema da index.html ------------------------------ */
+function caricaSchema() {
+  return WebStore.leggiFile('index.html')
+    .then(function (html) {
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      var el = doc.getElementById('param-schema');
+      if (!el) throw new Error('#param-schema non trovato in index.html');
+      SCHEMA = JSON.parse(el.textContent);
+    });
+}
+
+/* --- lettura di config.txt ----------------------------------------------- */
+function caricaConfig() {
+  /* vr3dsaber_web: copia salvata in questo browser, se no il pubblicato. */
+  return WebStore.testoConfig()
+    .then(function (txt) {
+      var out = {};
+      txt.split(/\r?\n/).forEach(function (raw) {
+        var line = raw.trim();
+        if (!line || line.charAt(0) === '#') return;
+        var eq = line.indexOf('=');
+        if (eq < 0) return;
+        out[line.slice(0, eq).trim()] = line.slice(eq + 1).trim();
+      });
+      VALORI = out;
+      elLett.textContent = 'letta alle ' + new Date().toLocaleTimeString() +
+        (WebStore.configLocale() ? ' (modificata)' : ' (valori predefiniti)');
+    });
+}
+
+/* --- salvataggio con debounce -------------------------------------------- */
+var inCoda = {}, salvaT = null;
+
+function programmaSalvataggio(chiave, valore) {
+  inCoda[chiave] = valore;
+  VALORI[chiave] = String(valore);
+  elSalv.textContent = 'modifica in corso...';
+  elSalv.className = '';
+  clearTimeout(salvaT);
+  salvaT = setTimeout(salvaOra, 300);
+}
+
+function salvaOra() {
+  var corpo = inCoda;
+  inCoda = {};
+  if (!Object.keys(corpo).length) return;
+
+  /* vr3dsaber_web: POST /api/config -> WebStore, stessa validazione. */
+  WebStore.salvaConfig(corpo).then(function () {
+    elSalv.textContent = 'salvato ' + new Date().toLocaleTimeString();
+    elSalv.className = 'ok';
+  }).catch(function (e) {
+    elSalv.textContent = 'ERRORE: ' + ((e && e.message) || e);
+    elSalv.className = 'ko';
+  });
+}
+
+/* --- costruzione dei controlli ------------------------------------------- */
+function crea(tag, cls, testo) {
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (testo !== undefined) e.textContent = testo;
+  return e;
+}
+
+function valoreCorrente(chiave, sp) {
+  if (VALORI[chiave] !== undefined) return VALORI[chiave];
+  return sp && sp.def !== undefined ? String(sp.def) : '';
+}
+
+/* Un parametro = una riga. Il default e' SEMPRE visibile: senza, per sapere
+   da dove si era partiti bisogna aprire il file, ed e' proprio quello che
+   questa pagina dovrebbe evitare. */
+function costruisciParametro(chiave, sp, generico) {
+  var box = crea('div', 'par');
+
+  var tit = crea('div', 'par-tit');
+  tit.appendChild(crea('span', 'par-nome', chiave));
+  if (sp && sp.unit) tit.appendChild(crea('span', 'par-unita', sp.unit));
+  if (generico) {
+    tit.appendChild(crea('span', 'badge badge-gen', 'senza limiti'));
+  } else if (sp.live === false) {
+    /* Parametri che l'app legge una volta sola: cambiarli mentre gira non
+       fa niente finche' non ci si riconnette. Dirlo qui evita di pensare
+       che il parametro sia rotto. */
+    tit.appendChild(crea('span', 'badge badge-ric', 'richiede riconnessione'));
+  }
+  box.appendChild(tit);
+
+  if (sp && sp.desc) box.appendChild(crea('div', 'par-desc', sp.desc));
+
+  var ctrl = crea('div', 'par-ctrl');
+  var tipo = generico ? 'str' : (sp.type || 'str');
+  var val = valoreCorrente(chiave, sp);
+  var api;
+
+  if (tipo === 'b01') api = ctrlB01(ctrl, chiave, val);
+  else if (tipo === 'hex') api = ctrlHex(ctrl, chiave, val);
+  else if (tipo === 'enum') api = ctrlEnum(ctrl, chiave, val, sp.values || []);
+  else if (tipo === 'int' || tipo === 'num') api = ctrlNum(ctrl, chiave, val, sp, tipo);
+  else api = ctrlStr(ctrl, chiave, val);
+
+  box.appendChild(ctrl);
+
+  if (sp && sp.def !== undefined) {
+    var def = crea('div', 'par-def', 'default: ' + (sp.def === '' ? '(vuoto)' : sp.def));
+    var b = crea('button', null, 'ripristina');
+    b.addEventListener('click', function () {
+      api.set(String(sp.def));
+      programmaSalvataggio(chiave, String(sp.def));
+    });
+    def.appendChild(b);
+    box.appendChild(def);
+  }
+
+  CONTROLLI[chiave] = api;
+  return box;
+}
+
+function segnaModifica(chiave, el) {
+  /* Mentre il dito e' su un controllo, il poll non deve riscriverlo sotto:
+     si perderebbe quello che si sta facendo a meta'. */
+  el.addEventListener('focus', function () { inModifica = chiave; });
+  el.addEventListener('blur', function () { if (inModifica === chiave) inModifica = null; });
+  el.addEventListener('pointerdown', function () { inModifica = chiave; });
+}
+
+function ctrlNum(ctrl, chiave, val, sp, tipo) {
+  var slider = document.createElement('input');
+  slider.type = 'range';
+  slider.min = sp.min !== undefined ? sp.min : 0;
+  slider.max = sp.max !== undefined ? sp.max : 100;
+  slider.step = sp.step !== undefined ? sp.step : (tipo === 'int' ? 1 : 0.01);
+  slider.value = val;
+
+  var num = document.createElement('input');
+  num.type = 'number';
+  num.min = slider.min; num.max = slider.max; num.step = slider.step;
+  num.value = val;
+
+  function scrivi(v, daSlider) {
+    if (daSlider) num.value = v; else slider.value = v;
+    programmaSalvataggio(chiave, v);
+  }
+  slider.addEventListener('input', function () { scrivi(slider.value, true); });
+  num.addEventListener('input', function () { scrivi(num.value, false); });
+  segnaModifica(chiave, slider);
+  segnaModifica(chiave, num);
+
+  ctrl.appendChild(slider);
+  ctrl.appendChild(num);
+  return {
+    set: function (v) { slider.value = v; num.value = v; },
+    leggi: function () { return num.value; }
+  };
+}
+
+function ctrlB01(ctrl, chiave, val) {
+  var wrap = crea('label', 'sw');
+  var inp = document.createElement('input');
+  inp.type = 'checkbox';
+  inp.checked = String(val) === '1';
+  wrap.appendChild(inp);
+  wrap.appendChild(document.createElement('span'));
+
+  var testo = crea('span', 'sw-testo', inp.checked ? '1 - attivo' : '0 - spento');
+  inp.addEventListener('change', function () {
+    testo.textContent = inp.checked ? '1 - attivo' : '0 - spento';
+    programmaSalvataggio(chiave, inp.checked ? '1' : '0');
+  });
+  segnaModifica(chiave, inp);
+
+  ctrl.appendChild(wrap);
+  ctrl.appendChild(testo);
+  return {
+    set: function (v) {
+      inp.checked = String(v) === '1';
+      testo.textContent = inp.checked ? '1 - attivo' : '0 - spento';
+    },
+    leggi: function () { return inp.checked ? '1' : '0'; }
+  };
+}
+
+function ctrlHex(ctrl, chiave, val) {
+  var col = document.createElement('input');
+  col.type = 'color';
+  var testo = document.createElement('input');
+  testo.type = 'text';
+
+  function norm(v) {
+    v = String(v || '').trim();
+    if (!/^#?[0-9a-fA-F]{6}$/.test(v)) return '#000000';
+    return v.charAt(0) === '#' ? v : '#' + v;
+  }
+  col.value = norm(val);
+  testo.value = norm(val);
+
+  col.addEventListener('input', function () {
+    testo.value = col.value;
+    programmaSalvataggio(chiave, col.value);
+  });
+  testo.addEventListener('input', function () {
+    if (!/^#?[0-9a-fA-F]{6}$/.test(testo.value.trim())) return;
+    col.value = norm(testo.value);
+    programmaSalvataggio(chiave, col.value);
+  });
+  segnaModifica(chiave, col);
+  segnaModifica(chiave, testo);
+
+  ctrl.appendChild(col);
+  ctrl.appendChild(testo);
+  return {
+    set: function (v) { col.value = norm(v); testo.value = norm(v); },
+    leggi: function () { return col.value; }
+  };
+}
+
+function ctrlEnum(ctrl, chiave, val, valori) {
+  var sel = document.createElement('select');
+  valori.forEach(function (v) {
+    var o = document.createElement('option');
+    o.value = v; o.textContent = v;
+    sel.appendChild(o);
+  });
+  sel.value = val;
+  sel.addEventListener('change', function () { programmaSalvataggio(chiave, sel.value); });
+  segnaModifica(chiave, sel);
+  ctrl.appendChild(sel);
+  return { set: function (v) { sel.value = v; }, leggi: function () { return sel.value; } };
+}
+
+function ctrlStr(ctrl, chiave, val) {
+  var inp = document.createElement('input');
+  inp.type = 'text';
+  inp.value = val;
+  inp.addEventListener('input', function () { programmaSalvataggio(chiave, inp.value); });
+  segnaModifica(chiave, inp);
+  ctrl.appendChild(inp);
+  return { set: function (v) { inp.value = v; }, leggi: function () { return inp.value; } };
+}
+
+/* --- costruzione della pagina -------------------------------------------- */
+function costruisci() {
+  elContenuto.innerHTML = '';
+  CONTROLLI = {};
+
+  var perSezione = { 'lightsaber-ble': {}, 'trainer': {} };
+  Object.keys(SCHEMA).forEach(function (k) {
+    var sp = SCHEMA[k];
+    var sez = sp.owner === 'lightsaber-ble' ? 'lightsaber-ble' : 'trainer';
+    var g = sp.group || 'Altro';
+    (perSezione[sez][g] = perSezione[sez][g] || []).push(k);
+  });
+
+  /* Chiavi presenti in config.txt ma non nello schema: sono del Trainer
+     (scenario, musica, distorsione a barile...). Vanno mostrate come campi
+     generici, non nascoste: questa pagina e' l'unico posto da cui si
+     configura il file, e un parametro invisibile e' un parametro perso. */
+  var generiche = Object.keys(VALORI).filter(function (k) { return !SCHEMA[k]; }).sort();
+  if (generiche.length) perSezione['trainer']['Altri parametri'] = generiche;
+
+  elContenuto.appendChild(sezione('Spada', perSezione['lightsaber-ble'], false));
+  elContenuto.appendChild(sezione('Allenamento', perSezione['trainer'], true));
+
+  var n = Object.keys(CONTROLLI).length;
+  elConta.textContent = n + ' parametri';
+}
+
+function sezione(titolo, gruppi, chiusa) {
+  var s = crea('div', 'sezione');
+  s.appendChild(crea('h2', null, titolo));
+
+  Object.keys(gruppi).sort().forEach(function (nome) {
+    var d = document.createElement('details');
+    d.className = 'gruppo';
+    d.open = !chiusa;
+
+    var sum = document.createElement('summary');
+    sum.appendChild(crea('span', null, nome));
+
+    var reset = crea('button', 'reset-gruppo', 'ripristina gruppo');
+    reset.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      gruppi[nome].forEach(function (k) {
+        var sp = SCHEMA[k];
+        if (!sp || sp.def === undefined) return;
+        CONTROLLI[k].set(String(sp.def));
+        programmaSalvataggio(k, String(sp.def));
+      });
+    });
+    sum.appendChild(reset);
+    sum.appendChild(crea('span', 'conta', gruppi[nome].length));
+    d.appendChild(sum);
+
+    gruppi[nome].forEach(function (k) {
+      d.appendChild(costruisciParametro(k, SCHEMA[k], !SCHEMA[k]));
+    });
+    s.appendChild(d);
+  });
+
+  return s;
+}
+
+/* --- poll ---------------------------------------------------------------- */
+function applicaValori() {
+  Object.keys(CONTROLLI).forEach(function (k) {
+    if (k === inModifica) return;          /* non si scrive sotto le dita */
+    if (inCoda[k] !== undefined) return;   /* ne' su una modifica non ancora salvata */
+    var sp = SCHEMA[k];
+    CONTROLLI[k].set(valoreCorrente(k, sp));
+  });
+}
+
+function programmaPoll() {
+  var s = parseInt(VALORI.refresh_poll_sec || '0', 10);
+  if (pollT) { clearInterval(pollT); pollT = null; }
+  if (s > 0) {
+    pollT = setInterval(function () {
+      caricaConfig().then(applicaValori).catch(function () {});
+    }, s * 1000);
+  }
+}
+
+/* --- avvio --------------------------------------------------------------- */
+Promise.all([caricaSchema(), caricaConfig()])
+  .then(function () {
+    errore('');
+    costruisci();
+    programmaPoll();
+  })
+  .catch(function (e) {
+    errore('<b>Configurazione non caricata:</b> ' + ((e && e.message) || e));
+  });
+</script>
+</body>
+</html>

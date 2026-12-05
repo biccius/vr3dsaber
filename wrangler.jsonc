@@ -1,0 +1,12 @@
+{
+  // Static-only Worker serving the Lightsaber 3D Trainer on vr3dsaber.fabrizio-benatti.it.
+  // "name" must match the Worker name shown in the Cloudflare dashboard.
+  "name": "vr3dsaber",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none"
+  },
+  "observability": { "enabled": true }
+}

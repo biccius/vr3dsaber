@@ -1,0 +1,419 @@
+# LIGHTSABER 3D TRAINER - configurazione
+
+# ==== VISTA E SPADA ====
+
+# Profondita' 3D: distanza fra le due camere. Tipico 55-90, 0 = scena piatta.
+vr_distance_px=70
+
+# Allineamento delle due immagini a schermo. Negativo = piu' vicine. Regolalo finche' nel visore si fondono.
+stereo_shift_px=-109
+
+# Posizione orizzontale della spada. 0 = centro, negativo = a sinistra.
+lightsaber_position_x=0.05
+
+# Posizione verticale della spada. 0 = centro, negativo = in basso.
+lightsaber_position_y=-0.05
+
+# Modalita' di visualizzazione.
+# 0 = vista singola (telefono in mano)
+# 1 = vista doppia (visore)
+stereo_mode=1
+
+# Ambiente di gioco.
+# 0 = prato
+# 1 = stanza
+# 2 = spazio
+# 3 = corridoio stile Doom
+# 4 = bunker stile Wolfenstein
+# 5 = hangar stile Star Wars
+# 6 = ambiente buio
+# 7 = fantasy al tramonto
+scenario=5
+
+# Pannello di debug: FPS, sensori, parametri attivi.
+# 0 = nascosto, 1 = visibile
+show_debug_info=0
+
+# Dimensione della spada. 1.0 = normale.
+lightsaber_scale=0.9
+
+# Distanza della spada dagli occhi. Sopra 1 = piu' vicina, sotto 1 = piu' lontana.
+lightsaber_zoom=0.9
+
+# Lunghezza della lama a schermo.
+lightsaber_blade_length_px=170
+
+# Colore del manico.
+lightsaber_hilt_color=#2c3036
+
+# Lunghezza del manico a schermo.
+lightsaber_hilt_length_px=52
+
+# Colore della lama.
+lightsaber_color=#bd0000
+
+# Correzione per le lenti del visore.
+# 0 = spenta (schermo senza lenti)
+# 1 = attiva (visore con lenti)
+barrel_distortion=0
+
+# Campo visivo, in gradi. Per i visori di solito 90-110.
+fov_deg=104
+
+# Inverte l'asse verticale, per visori che montano il telefono capovolto.
+# 0 = normale, 1 = invertito
+invert_pitch=0
+
+# Rotazione automatica della vista, per provare dal PC.
+# 0 = spenta, 1 = attiva
+auto_rotate_demo=0
+
+# Scambia le immagini dei due occhi.
+# 0 = normale, 1 = scambiate
+swap_eyes=0
+
+# Ogni quanti secondi ricaricare la configurazione. 0 = solo a mano.
+refresh_poll_sec=0
+
+# Giro continuo di 360 gradi della vista, per provare gli scenari.
+# 0 = spento, 1 = attivo
+auto_360=0
+
+# Registra l'orientamento del telefono.
+# 0 = spenta, 1 = attiva
+log_debug_smartphone=1
+
+# Registra l'intera sessione, rigiocabile da Registrazioni. Circa 3 MB al minuto.
+# 0 = spenta, 1 = attiva
+session_log=1
+
+# Quadrante di orientamento in basso a sinistra (12 = davanti).
+# 0 = nascosto, 1 = visibile
+show_orientation_dial=0
+
+# Griglia oraria sopra la scena.
+# 0 = nascosta, 1 = visibile
+show_grid=1
+
+# Risoluzione massima di disegno. Piu' bassa = piu' fluido.
+render_pixel_ratio_max=1.5
+
+# Abbassa da sola la risoluzione quando il gioco rallenta.
+# 0 = spenta, 1 = attiva
+render_adaptive=1
+
+# Risoluzione minima per la regolazione automatica.
+render_pixel_ratio_min=0.75
+
+# Sotto questi fps la risoluzione automatica scende.
+render_fps_min=40
+
+# Spostamento orizzontale della griglia. Positivo = a destra.
+grid_offset_x=0
+
+# Spostamento verticale della griglia. Positivo = in alto.
+grid_offset_y=0
+
+# Dimensione della griglia. 1.0 = normale.
+grid_zoom=0.9
+
+# ==== SPADA: CONNESSIONE ====
+
+# Filtro per nome nella ricerca della spada. Vuoto = tutte, serve solo con piu' spade.
+lightsaber_ble_name_prefix=
+
+# Tentativi di riconnessione dopo una disconnessione. 0 = nessuno.
+lightsaber_ble_reconnect_attempts=3
+
+# Attesa fra due tentativi di riconnessione.
+lightsaber_ble_reconnect_delay_ms=1000
+
+# Pausa fra connessione riuscita e calibrazione.
+lightsaber_connect_ok_delay_ms=600
+
+# Tolleranza del controllo sui primi dati ricevuti.
+lightsaber_data_check_tol_g=0.15
+
+# Attesa massima del primo dato dalla spada.
+lightsaber_stream_timeout_ms=3000
+
+# Pausa massima fra due dati: oltre, il dato viene scartato.
+lightsaber_max_dt_ms=200
+
+# ==== SPADA: CALIBRAZIONE ====
+
+# Quanto tenere ferma la spada per convalidare una posa.
+lightsaber_calib_still_hold_ms=2000
+
+# Finestra di misura della quiete.
+lightsaber_calib_still_window_ms=500
+
+# Soglia di quiete del giroscopio, spada a terra. Se lo step non si chiude, alzala.
+lightsaber_calib_still_ground_gyro_dps=2
+
+# Soglia di quiete dell'accelerometro, spada a terra. Meglio a spada spenta.
+lightsaber_calib_still_ground_acc_g=0.02
+
+# Soglia di quiete del giroscopio, spada in mano.
+lightsaber_calib_still_hand_gyro_dps=8
+
+# Soglia di quiete dell'accelerometro, spada in mano.
+lightsaber_calib_still_hand_acc_g=0.06
+
+# Movimento minimo richiesto fra uno step e il successivo.
+lightsaber_calib_motion_gyro_dps=30
+
+# Tolleranza sulla lama orizzontale, anche per il ricentraggio.
+lightsaber_calib_tol_horizontal_deg=15
+
+# Tolleranza sulla lama verticale.
+lightsaber_calib_tol_up_deg=20
+
+# Rotazione attesa per la posa a ore 3.
+lightsaber_calib_right_yaw_deg=90
+
+# Tolleranza sulla posa a ore 3.
+lightsaber_calib_tol_yaw_deg=25
+
+# Step di controllo a ore 3.
+# 0 = saltato, 1 = eseguito
+lightsaber_calib_verify_right=1
+
+# Durata della misura a terra. Piu' lunga = piu' precisa.
+lightsaber_calib_acq_sec=10
+
+# Velocita' del lampeggio durante la calibrazione.
+lightsaber_calib_blink_ms=500
+
+# Durata della verifica finale della calibrazione. 0 = saltata.
+lightsaber_calib_fade_sec=5
+
+# Colore della posa a terra sulla pagina.
+lightsaber_calib_color=#FFD400
+
+# Lampeggio anche sulla lama vera, in calibrazione e nel countdown.
+# 0 = solo sulla pagina, 1 = anche sulla lama
+lightsaber_calib_real_blade_blink=1
+
+# Pausa fra uno step e il successivo.
+lightsaber_calib_advance_delay_ms=500
+
+# Dopo quanto mostrare un suggerimento se lo step non si completa.
+lightsaber_calib_hint_timeout_sec=60
+
+# Vibrazione a ogni step completato e al ricentraggio.
+# 0 = spenta, 1 = attiva
+lightsaber_calib_haptic=1
+
+# ==== SPADA: ORIENTAMENTO ====
+
+# Secondi per indossare il visore prima di iniziare.
+lightsaber_visor_countdown_sec=15
+
+# Origine dell'orientamento: firmware (consigliato, calcolato dalla spada), browser (calcolato qui) o auto.
+lightsaber_orientation_source=firmware
+
+# Dopo un colpo, per quanto ignorare l'accelerometro. 0 = mai.
+lightsaber_clash_blank_ms=150
+
+# Velocita' oltre la quale il giroscopio e' considerato saturo.
+lightsaber_gyro_saturation_dps=1900
+
+# Algoritmo di fusione, solo con origine browser.
+lightsaber_fusion_algo=madgwick
+
+# Correzione minima, durante i colpi. Troppo alta = la spada si ribalta.
+lightsaber_fusion_beta_min=0.01
+
+# Correzione massima, a spada ferma. Troppo bassa = la spada deriva.
+lightsaber_fusion_beta_max=0.1
+
+# Oltre questo scarto da 1 g l'accelerometro viene ignorato.
+lightsaber_fusion_acc_gate_g=0.15
+
+# Smorzamento del movimento. 0 = nessuno, troppo alto = spada in ritardo.
+lightsaber_fusion_smoothing=0.3
+
+# Ricalibra da solo il giroscopio quando la spada e' ferma.
+# 0 = spento, 1 = attivo
+lightsaber_bias_autoupdate=1
+
+# Secondi di quiete prima della ricalibrazione automatica.
+lightsaber_bias_autoupdate_still_sec=3
+
+# Velocita' della ricalibrazione automatica.
+lightsaber_bias_autoupdate_alpha=0.05
+
+# Impedisce alla lama di puntare verso di te.
+# 0 = nessun limite, 1 = attivo
+lightsaber_clamp_front_hemisphere=1
+
+# Secondi con la lama ferma e puntata al centro per ricentrare. 0 = gesto spento.
+lightsaber_recenter_hold_sec=3
+
+# Quanto la lama puo' scostarsi dal centro per ricentrare. 180 = nessun limite.
+lightsaber_recenter_max_yaw_deg=40
+
+# Doppio tap sullo schermo per ricentrare.
+# 0 = spento, 1 = attivo
+lightsaber_recenter_double_tap=0
+
+# ==== REGISTRAZIONI ====
+
+# Registra i dati della spada, visibili in Registrazioni.
+# 0 = spenta, 1 = attiva
+lightsaber_log_imu=1
+
+# ==== ALTRO ====
+
+# Secondi per appoggiare la spada prima della posa a terra.
+lightsaber_calib_ground_prep_sec=8
+
+# Forza del roll per iniziare la partita. 1.0 = normale. Vale dalla connessione successiva.
+lightsaber_battle_roll_start_hardness=1.0
+
+# Forza del roll per l'onda d'urto. Vale dalla connessione successiva.
+lightsaber_battle_roll_blast_hardness=1.5
+
+# Volume della spada, firmware 1.0.6 o successivo. Vale dalla connessione successiva,
+# fino al riavvio della spada (non viene scritto nella sua SD).
+# -1 = quello salvato nella spada, 0..100 = percento
+lightsaber_volume_percent=-1
+
+# Silenzio con la lama orizzontale e ferma, firmware 1.0.6 o successivo.
+# Vale dalla connessione successiva, fino al riavvio della spada.
+# -1 = come salvato nella spada, 0 = mai, 1 = permesso
+lightsaber_mute_enabled=-1
+
+# Partita dopo il countdown.
+# 0 = solo allenamento libero, 1 = partita
+game_enabled=1
+
+# Onda d'urto: con l'energia carica un roll distrugge tutti i nemici.
+# 0 = spenta, 1 = attiva
+game_blast_enabled=1
+
+# Chi riconosce il roll dell'onda d'urto.
+# spada = il firmware (una soglia per i due versi)
+# app = una soglia per verso, dalla calibrazione dei roll
+game_blast_roll_source=spada
+
+# Con game_blast_roll_source=app: frazione del picco tipico dei tuoi roll
+# da superare. Piu' basso = onda piu' facile.
+game_blast_roll_factor=0.6
+
+# Nemici da distruggere per caricare l'onda d'urto.
+game_blast_kills=12
+
+# Con l'energia carica la voce ripete "roll now" ogni tanti secondi,
+# al massimo 2 volte per carica. 0 = mai.
+game_blast_reminder_sec=20
+
+# Un roll subito dopo un fendente non fa partire l'onda d'urto (ms).
+# Evita le onde involontarie girando il polso mentre si colpisce.
+# 0 = nessun blocco.
+game_blast_swing_lockout_ms=1000
+
+# Fra un'ondata e l'altra bisogna puntare la spada davanti.
+# 0 = facoltativo, 1 = obbligatorio
+game_wave_recenter_required=0
+
+# Durata massima della pausa fra le ondate.
+game_wave_pause_s=5
+
+# Corregge da sola la deriva della spada durante la partita.
+# 0 = spenta, 1 = attiva
+game_drift_learning=0
+
+# Chiede di riallineare la spada quando la mira sembra sbagliata.
+# 0 = mai, 1 = attivo
+game_auto_recenter=1
+
+# In partita, lama orizzontale e ferma per qualche secondo = ricentraggio
+# (anello verde, "ALLINEATA").
+# 0 = spento, 1 = attivo
+game_horizon_recenter=1
+
+# Aiuto alla mira: distanza entro cui un fendente deciso colpisce. 0 = spento.
+game_hit_assist_m=0.15
+
+# Aiuto alla mira: lama piu' lunga nei fendenti decisi (0.25 = +25%). 0 = spento.
+game_hit_assist_reach=0.25
+
+# Aiuto alla mira in verticale: distanza sopra o sotto il nemico. 0 = spento.
+game_hit_assist_vert_m=0.25
+
+# Musica, voci ed effetti della partita.
+# 0 = muta, 1 = attivo
+game_audio_enabled=1
+
+# File della musica di sottofondo.
+game_music_path=mp3/music/background.mp3
+
+# Volume della musica.
+game_music_volume=60
+
+# Volume delle voci.
+game_voice_volume=100
+
+# Volume degli effetti.
+game_sfx_volume=80
+
+# Corregge la deriva orizzontale della spada, con origine firmware.
+# 0 = spenta, 1 = attiva
+lightsaber_firmware_yaw_bias_comp=1
+
+# Anticipo del movimento, per fendenti piu' fluidi. 0 = spento.
+lightsaber_prediction_max_ms=50
+
+# Ogni quanti secondi leggere la temperatura della spada. 0 = mai.
+lightsaber_temp_poll_sec=10
+
+# Prova termica prima della calibrazione, con la spada ferma a terra.
+# 0 = saltata, 1 = eseguita
+lightsaber_thermal_test=0
+
+# Durata della prova termica.
+lightsaber_thermal_test_min=12
+
+# Test di precisione del giroscopio prima della calibrazione (giri su un piano).
+# 0 = saltato, 1 = eseguito
+lightsaber_gyro_scale_test=0
+
+# Giri per verso nel test di precisione.
+lightsaber_gyro_scale_turns=5
+
+# Calibrazione dei roll dopo le pose: 3 roll in un verso e 3 nell'altro,
+# per una soglia dell'onda d'urto per ciascun verso.
+# 0 = saltata, 1 = eseguita
+lightsaber_roll_calib=0
+
+# Applica la correzione del test di precisione.
+# 0 = no, 1 = si'
+lightsaber_gyro_scale_comp=1
+
+# Compensa l'effetto della temperatura sul giroscopio.
+# 0 = no, 1 = si'
+lightsaber_thermal_comp=1
+
+# Scarta ricalibrazioni automatiche troppo diverse dalla precedente. 0 = nessun controllo.
+lightsaber_bias_autoupdate_max_jump_dps=0.25
+
+# Prova termica di riferimento, se il telefono non ne ha una. Vuoto = nessuna.
+lightsaber_thermal_reference=riferimenti/prova_termica_2026-09-26.json
+
+# Sotto questo tremore la spada e' considerata appoggiata. 0 = mai.
+lightsaber_rezero_min_tremor_dps=0.6
+
+# Scia dietro ai fendenti veloci.
+# 0 = spenta, 1 = attiva
+lightsaber_trail_enabled=1
+
+# Durata della scia.
+lightsaber_trail_ms=140
+
+# Velocita' minima della lama per la scia.
+lightsaber_trail_min_dps=400
+
+# Velocita' a cui la scia e' piena.
+lightsaber_trail_full_dps=1200

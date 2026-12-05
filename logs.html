@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex, notranslate">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Registrazioni - Lightsaber 3D Trainer</title>
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+<meta name="theme-color" content="#04070d">
+<script src="js/web/store.js"></script>
+<!-- ==========================================================================
+     logs.html - la cartella logs/ di vr3dsaber, nel telefono.
+
+     In vr3dsaber i log (log_debug_smartphone, lightsaber_log_imu,
+     session_log) finivano in POST al server, che li scriveva su disco. Qui li
+     scrive js/web/store.js in IndexedDB, con gli stessi nomi di file e le
+     stesse intestazioni: da questa pagina si scaricano (o si condividono, per
+     mandarli al PC), si rivedono le partite e si libera spazio.
+
+     RIVEDI (rivedi.html) mostra la partita come un filmato, con analisi.
+     VERIFICA (l'ex RIGIOCA) e' lo strumento per chi modifica il codice: ridà i
+     dati grezzi all'app e controlla che faccia le stesse cose. Il riassunto
+     di ogni sessione (durata, livello, punti) si calcola una volta e resta nel
+     record del file (WebStore.aggiornaInfo).
+     ========================================================================== -->
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  background:#070c13; color:#cfe8f5; min-height:100vh; padding:18px 14px 60px;
+  font-family:'Trebuchet MS',Verdana,sans-serif; font-size:14px;
+}
+.wrap { max-width:940px; margin:0 auto; }
+h1 {
+  font-size:19px; letter-spacing:.16em; color:#eafcff; font-weight:700;
+  text-shadow:0 0 6px #5be9ff,0 0 18px #2bb6ff;
+}
+a.nav {
+  display:inline-block; font-size:11px; letter-spacing:.06em; margin:10px 8px 0 0;
+  color:#7fb3cc; text-decoration:none; border:1px solid #1d3a4e; border-radius:5px; padding:4px 9px;
+}
+/* tasto per tornare all'allenamento: stesso stile dei link della pagina
+   iniziale (CONFIGURA, SPADA, REGISTRAZIONI) */
+a.indietro {
+  display:inline-flex; align-items:center; gap:8px; margin-bottom:14px;
+  font-family:'Trebuchet MS',Verdana,sans-serif; font-size:13px; font-weight:400;
+  letter-spacing:.2em; color:#8fd6f5; text-decoration:none; text-shadow:none;
+  padding:7px 14px; border:1px solid #2bb6ff66; border-radius:999px; background:rgba(12,52,80,.3);
+}
+a.indietro:hover { color:#dff6ff; border-color:#5be9ff; }
+a.indietro:active { background:rgba(40,120,170,.6); }
+a.indietro .freccia { font-size:15px; line-height:1; letter-spacing:0; }
+.sotto { color:#5d8ba4; font-size:12px; margin-top:10px; line-height:1.6; }
+.sotto code, code { color:#ffe9a8; font-family:ui-monospace,Consolas,monospace; }
+.barra {
+  margin:14px 0 16px; padding:10px 12px; background:rgba(9,20,32,.96);
+  border:1px solid #1d3a4e; border-radius:8px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+}
+button {
+  font-family:inherit; font-size:13px; padding:8px 14px; border-radius:6px;
+  color:#dff6ff; background:rgba(16,54,80,.6); border:1px solid #2f7fa8; cursor:pointer;
+}
+button:disabled { opacity:.35; cursor:default; }
+button.peric { border-color:#a8452c; color:#ffd6c9; background:rgba(48,10,6,.5); }
+#stato { font-size:12px; color:#7fb3cc; flex-basis:100%; }
+#stato.err { color:#ff8b6b; }
+#stato.ok  { color:#7ee0a0; }
+.file {
+  border:1px solid #16293a; border-left:3px solid #2f7fa8; border-radius:7px;
+  padding:11px 13px; margin-bottom:9px; background:#0a141f;
+}
+.file.log_session { border-left-color:#5be9ff; }
+.file.log_imu { border-left-color:#ffc247; }
+.nome { font-family:ui-monospace,Consolas,monospace; font-size:13px; color:#8fe6ff; font-weight:700; word-break:break-all; }
+.dati { font-size:11.5px; color:#6f9db5; margin:4px 0 9px; }
+.azioni { display:flex; gap:8px; flex-wrap:wrap; }
+.azioni button { font-size:12px; padding:6px 11px; }
+.vuoto { color:#5d8ba4; text-align:center; padding:26px; font-size:13px; line-height:1.7; }
+button.primario { border-color:#5be9ff; box-shadow:0 0 10px #2bb6ff55; font-weight:700; }
+button.piccolo { font-size:11px !important; padding:5px 9px !important; background:transparent; border-color:#1d3a4e; color:#7fb3cc; }
+.riassunto { font-size:12.5px; color:#cfe8f5; margin:2px 0 4px; }
+.file.breve { opacity:.55; }
+.file.breve .riassunto { color:#6f9db5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="indietro" href="index.html"><span class="freccia">&#8592;</span> TORNA ALL'ALLENAMENTO</a>
+  <h1>REGISTRAZIONI</h1>
+  <a class="nav" href="config_gui.html">configurazione</a>
+  <div class="sotto">
+    Restano in questo browser finche' non le cancelli. Si attivano in configurazione:
+    <code>session_log</code>, <code>lightsaber_log_imu</code>, <code>log_debug_smartphone</code>.<br>
+    <b>RIVEDI</b> mostra la partita come un filmato (pausa, rallentatore, vista dall'alto) con
+    l'analisi di colpi, fendenti a vuoto e danni. <b>verifica</b> serve a chi modifica il
+    programma: rifa' girare la partita nel codice vero e controlla che la spada si muova
+    allo stesso modo.
+  </div>
+
+  <div class="barra">
+    <button id="bImporta">RIVEDI UN FILE .jsonl</button>
+    <button id="bAggiorna">Aggiorna</button>
+    <button id="bBrevi" class="peric" disabled>Cancella quelle senza partita</button>
+    <button id="bTutto" class="peric">Cancella tutto</button>
+    <input type="file" id="fImporta" accept=".jsonl,.json,.txt,application/x-ndjson" hidden>
+    <div id="stato"></div>
+  </div>
+
+  <div id="lista"></div>
+</div>
+
+<script>
+'use strict';
+
+var listaEl = document.getElementById('lista');
+var statoEl = document.getElementById('stato');
+var NOMI = { log_session: 'sessione', log_imu: 'IMU spada', log_accel: 'orientamento telefono' };
+
+function stato(t, cls) { statoEl.textContent = t || ''; statoEl.className = cls || ''; }
+function kb(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+
+function bottone(testo, fn, cls) {
+  var b = document.createElement('button');
+  b.textContent = testo;
+  if (cls) b.className = cls;
+  b.addEventListener('click', fn);
+  return b;
+}
+
+/* Condividi: su Android apre il foglio di condivisione (Drive, mail,
+   Quick Share verso il PC). Scaricare resta sempre possibile. */
+function puoCondividere() {
+  try { return !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.txt', { type: 'text/plain' })] })); }
+  catch (e) { return false; }
+}
+
+function condividi(f) {
+  return WebStore.testo(f.sid).then(function (t) {
+    var file = new File([t], f.nome, { type: 'text/plain' });
+    return navigator.share({ files: [file], title: f.nome });
+  }).catch(function (e) { if (e && e.name !== 'AbortError') stato('condivisione fallita: ' + e.message, 'err'); });
+}
+
+/* Riassunto di una sessione: durata in VR, livello, punti, colpi, esito.
+   Si leggono solo le righe che servono (i fotogrammi per la durata, i cambi
+   di stato e i colpi), senza parsare tutto. */
+function riassumi(testo) {
+  var righe = testo.split('\n'), primoFrame = null, ultimoFrame = null, liv = 0, punti = 0, colpi = 0, esito = '';
+  var ultimoConGi = -1;
+  for (var i = 0; i < righe.length; i++) {
+    var l = righe[i];
+    if (l.indexOf('"k":"frame"') >= 0) {
+      var t = parseFloat(l.slice(5, l.indexOf(',')));
+      if (primoFrame === null) primoFrame = t;
+      ultimoFrame = t;
+      if (l.indexOf('"gi":') >= 0) ultimoConGi = i;
+    } else if (l.indexOf('"e":"gioco_stato"') >= 0) {
+      try {
+        var e = JSON.parse(l);
+        if (e.livello > liv) liv = e.livello;
+        if (typeof e.punti === 'number') punti = e.punti;
+        if (e.stato === 'gameover') esito = 'game over';
+        else if (e.stato === 'livello_ok') esito = 'livello ' + e.livello + ' superato';
+      } catch (x) {}
+    } else if (l.indexOf('"e":"gioco_colpo"') >= 0) colpi++;
+  }
+  /* registrazioni dal 2026-10-01: livello e punti veri dall'ultimo
+     fotogramma di gioco (gli eventi di stato li hanno solo ai cambi) */
+  if (ultimoConGi >= 0) {
+    try {
+      var g = JSON.parse(righe[ultimoConGi]).gi.g;
+      if (g[0] > liv) liv = g[0];
+      punti = g[2];
+    } catch (x) {}
+  }
+  var vr = primoFrame === null ? 0 : (ultimoFrame - primoFrame) / 1000;
+  return { vr_s: Math.round(vr), livello: liv, punti: punti, colpi: colpi, esito: esito, partita: liv > 0 };
+}
+
+function testoRiassunto(r) {
+  if (!r) return 'riassunto in calcolo...';
+  if (!r.partita) return 'nessuna partita' + (r.vr_s ? ' - ' + r.vr_s + ' s in VR' : ' - non si e\' entrati in VR');
+  var m = Math.floor(r.vr_s / 60), s = r.vr_s % 60;
+  return 'partita di ' + m + ':' + (s < 10 ? '0' : '') + s + ' - livello ' + r.livello + ', ' + r.punti + ' punti, ' +
+         r.colpi + ' colpiti' + (r.esito ? ' - ' + r.esito : '');
+}
+
+/* Calcolato una volta e salvato nel record; si rifa' solo se il file e'
+   cambiato dopo (sessione ancora aperta in un'altra scheda). */
+function riassuntoDi(f) {
+  if (f.riassunto && f.riassuntoDel === f.aggiornato && f.riassuntoV === RIASSUNTO_V) return Promise.resolve(f.riassunto);
+  return WebStore.testo(f.sid).then(function (t) {
+    var r = riassumi(t);
+    WebStore.aggiornaInfo(f.sid, { riassunto: r, riassuntoDel: f.aggiornato, riassuntoV: RIASSUNTO_V }).catch(function () {});
+    return r;
+  });
+}
+
+/* da cambiare quando cambia riassumi(): i riassunti salvati si rifanno */
+var RIASSUNTO_V = 2;
+var sessioniBrevi = [];
+
+function mostra() {
+  stato('lettura...');
+  return Promise.all([WebStore.elenco(), WebStore.spazio()]).then(function (r) {
+    var files = r[0], sp = r[1];
+    listaEl.innerHTML = '';
+    sessioniBrevi = [];
+    document.getElementById('bBrevi').disabled = true;
+    document.getElementById('bTutto').disabled = !files.length;
+    if (!files.length) {
+      listaEl.innerHTML = '<div class="vuoto">Nessuna registrazione.<br>Accendi <code>session_log=1</code> ' +
+                          'nella configurazione e fai una sessione.</div>';
+    }
+    var condiv = puoCondividere();
+    files.forEach(function (f) {
+      var d = document.createElement('div');
+      d.className = 'file ' + f.tipo;
+      var n = document.createElement('div'); n.className = 'nome'; n.textContent = f.nome;
+      var i = document.createElement('div'); i.className = 'dati';
+      i.textContent = (NOMI[f.tipo] || f.tipo) + (f.importato ? ' (importata)' : '') + ' - ' +
+                      new Date(f.creato).toLocaleString() + ' - ' + f.righe + ' righe, ' + kb(f.byte);
+      var a = document.createElement('div'); a.className = 'azioni';
+      var rias = null;
+      if (f.tipo === 'log_session') {
+        rias = document.createElement('div'); rias.className = 'riassunto';
+        rias.textContent = testoRiassunto(null);
+        var bRivedi = bottone('RIVEDI', function () {
+          location.href = 'rivedi.html?idb=' + encodeURIComponent(f.sid);
+        }, 'primario');
+        a.appendChild(bRivedi);
+        riassuntoDi(f).then(function (r) {
+          rias.textContent = testoRiassunto(r);
+          if (!r.partita) {
+            d.classList.add('breve');
+            sessioniBrevi.push(f.sid);
+            document.getElementById('bBrevi').disabled = false;
+            if (!r.vr_s) bRivedi.disabled = true;
+          }
+        }).catch(function () { rias.textContent = 'riassunto non disponibile'; });
+      }
+      a.appendChild(bottone('SCARICA', function () {
+        WebStore.scarica(f.sid).catch(function (e) { stato('non scaricato: ' + e.message, 'err'); });
+      }));
+      if (condiv) a.appendChild(bottone('CONDIVIDI', function () { condividi(f); }));
+      if (f.tipo === 'log_session') {
+        var bVer = bottone('verifica', function () {
+          location.href = 'index.html?replay=' + encodeURIComponent('idb:' + f.sid);
+        }, 'piccolo');
+        bVer.title = 'per chi modifica il programma: rifa\' girare la partita nel codice vero, a velocita\' ' +
+                     'normale, e misura di quanti gradi la lama si scosta da quella registrata';
+        a.appendChild(bVer);
+      }
+      a.appendChild(bottone('cancella', function () {
+        if (!confirm('Cancellare ' + f.nome + '?')) return;
+        WebStore.cancella(f.sid).then(mostra);
+      }, 'peric'));
+      d.appendChild(n); if (rias) d.appendChild(rias); d.appendChild(i); d.appendChild(a);
+      listaEl.appendChild(d);
+    });
+    stato(files.length + ' registrazioni' +
+          (sp && sp.quota ? ' - spazio usato dal sito ' + kb(sp.usage || 0) + ' su ' + kb(sp.quota) : ''));
+  }).catch(function (e) {
+    stato('IndexedDB non leggibile: ' + e.message, 'err');
+  });
+}
+
+document.getElementById('bAggiorna').addEventListener('click', mostra);
+document.getElementById('bTutto').addEventListener('click', function () {
+  if (!confirm('Cancellare TUTTE le registrazioni di questo browser?')) return;
+  WebStore.cancellaTutto().then(mostra);
+});
+document.getElementById('bBrevi').addEventListener('click', function () {
+  if (!sessioniBrevi.length) return;
+  if (!confirm('Cancellare le ' + sessioniBrevi.length + ' sessioni senza partita?')) return;
+  Promise.all(sessioniBrevi.map(function (sid) { return WebStore.cancella(sid); })).then(mostra);
+});
+document.getElementById('bImporta').addEventListener('click', function () {
+  document.getElementById('fImporta').click();
+});
+/* Una sessione registrata altrove (per esempio in logs/ da vr3dsaber col
+   server): la si mette fra le registrazioni e la si apre in RIVEDI. */
+document.getElementById('fImporta').addEventListener('change', function () {
+  var f = this.files && this.files[0];
+  this.value = '';
+  if (!f) return;
+  stato('importazione di ' + f.name + '...');
+  f.text().then(function (t) {
+    if (t.indexOf('"k":"meta"') < 0 && t.indexOf('"k": "meta"') < 0) {
+      throw new Error("non sembra una sessione registrata (manca il record meta)");
+    }
+    return WebStore.importaSessione(f.name, t);
+  }).then(function (sid) {
+    location.href = 'rivedi.html?idb=' + encodeURIComponent(sid);
+  }).catch(function (e) { stato('non importato: ' + e.message, 'err'); });
+});
+
+mostra();
+</script>
+</body>
+</html>

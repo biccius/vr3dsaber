@@ -1,0 +1,7 @@
+# Il sito non deve comparire nei motori di ricerca. Lo impedisce il
+# <meta name="robots" content="noindex, ..."> in ogni pagina HTML:
+# qui la scansione resta permessa APPOSTA, perche' un "Disallow: /"
+# impedirebbe ai motori di leggere le pagine, e quindi di vedere il noindex
+# (un indirizzo linkato altrove potrebbe allora finire nei risultati).
+User-agent: *
+Disallow:

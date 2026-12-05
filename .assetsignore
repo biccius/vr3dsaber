@@ -1,0 +1,9 @@
+# Files that are not part of the public site
+.git
+.gitignore
+.assetsignore
+.nojekyll
+.wrangler
+wrangler.jsonc
+README.md
+crea_dati_offline.py

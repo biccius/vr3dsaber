@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex, notranslate">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Config - Lightsaber 3D Trainer</title>
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+<meta name="theme-color" content="#04070d">
+<script src="js/web/store.js"></script>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  background:#070c13; color:#cfe8f5; min-height:100vh; padding:18px 14px 60px;
+  font-family:'Trebuchet MS',Verdana,sans-serif; font-size:14px;
+}
+.wrap { max-width:940px; margin:0 auto; }
+
+h1 {
+  font-size:19px; letter-spacing:.16em; color:#eafcff; font-weight:700;
+  text-shadow:0 0 6px #5be9ff,0 0 18px #2bb6ff;
+}
+h1 a {
+  font-size:11px; letter-spacing:.06em; font-weight:400; margin-left:14px;
+  color:#7fb3cc; text-decoration:none; text-shadow:none; white-space:nowrap;
+  border:1px solid #1d3a4e; border-radius:5px; padding:4px 9px;
+}
+h1 a:hover { color:#dff6ff; border-color:#2f7fa8; }
+/* tasto per tornare all'allenamento: stesso stile dei link della pagina
+   iniziale (CONFIGURA, SPADA, REGISTRAZIONI) */
+a.indietro {
+  display:inline-flex; align-items:center; gap:8px; margin-bottom:14px;
+  font-family:'Trebuchet MS',Verdana,sans-serif; font-size:13px; font-weight:400;
+  letter-spacing:.2em; color:#8fd6f5; text-decoration:none; text-shadow:none;
+  padding:7px 14px; border:1px solid #2bb6ff66; border-radius:999px; background:rgba(12,52,80,.3);
+}
+a.indietro:hover { color:#dff6ff; border-color:#5be9ff; }
+a.indietro:active { background:rgba(40,120,170,.6); }
+a.indietro .freccia { font-size:15px; line-height:1; letter-spacing:0; }
+
+.sotto { color:#5d8ba4; font-size:12px; margin-top:5px; line-height:1.6; }
+.sotto code { color:#ffe9a8; font-family:ui-monospace,Consolas,monospace; }
+
+/* ---- barra dei comandi ---- */
+.barra {
+  position:sticky; top:0; z-index:10; margin:14px 0 16px; padding:10px 12px;
+  background:rgba(9,20,32,.96); border:1px solid #1d3a4e; border-radius:8px;
+  display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+  backdrop-filter:blur(4px);
+}
+button {
+  font-family:inherit; font-size:13px; padding:8px 16px; border-radius:6px;
+  color:#dff6ff; background:rgba(16,54,80,.6); border:1px solid #2f7fa8;
+  cursor:pointer;
+}
+button:hover:not(:disabled) { background:rgba(30,96,140,.8); }
+button:disabled { opacity:.35; cursor:default; }
+button.primario { border-color:#5be9ff; box-shadow:0 0 10px #2bb6ff55; font-weight:700; }
+button.primario:disabled { box-shadow:none; }
+
+.spazio { flex:1 1 auto; }
+label.auto { font-size:12px; color:#7fb3cc; display:flex; align-items:center; gap:6px; cursor:pointer; }
+input[type=search] {
+  font-family:inherit; font-size:13px; padding:7px 10px; min-width:170px;
+  color:#dff6ff; background:#0b1926; border:1px solid #1d3a4e; border-radius:6px;
+}
+#stato { font-size:12px; color:#7fb3cc; flex-basis:100%; }
+#stato.ok  { color:#7ee0a0; }
+#stato.err { color:#ff8b6b; }
+
+/* ---- avviso globale ---- */
+.avviso {
+  margin-bottom:14px; padding:10px 13px; border-radius:6px; font-size:12.5px;
+  line-height:1.6; background:rgba(48,10,6,.6); border:1px solid #a8452c; color:#ffd6c9;
+}
+.avviso b { color:#ff8b6b; }
+
+/* ---- riga parametro ---- */
+.par {
+  border:1px solid #16293a; border-left:3px solid #16293a; border-radius:7px;
+  padding:11px 13px; margin-bottom:9px; background:#0a141f;
+}
+.par.mod { border-left-color:#ffc247; background:#0d1620; }
+.par.ignoto { border-left-color:#ff8b6b; }
+.testa { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
+.chiave {
+  font-family:ui-monospace,Consolas,monospace; font-size:13.5px;
+  color:#8fe6ff; font-weight:700;
+}
+.tipo {
+  font-family:ui-monospace,Consolas,monospace; font-size:10.5px;
+  color:#4e7d95; border:1px solid #1d3a4e; border-radius:3px; padding:1px 5px;
+}
+.marchio { font-size:10px; padding:1px 6px; border-radius:3px; }
+.marchio.giallo { background:#4a3608; color:#ffc247; border:1px solid #6b4f0c; }
+.marchio.rosso  { background:#3d1109; color:#ff8b6b; border:1px solid #6b2314; }
+.rip {
+  margin-left:auto; font-size:10.5px; padding:3px 9px;
+  background:transparent; border-color:#1d3a4e; color:#5d8ba4;
+}
+.desc { color:#6f9db5; font-size:11.5px; margin:5px 0 9px; line-height:1.55; white-space:pre-line; }
+.ctrl { display:flex; align-items:center; gap:11px; flex-wrap:wrap; }
+
+input[type=range] { flex:1 1 210px; min-width:150px; accent-color:#3fc9f0; height:22px; }
+input[type=number], input[type=text] {
+  font-family:ui-monospace,Consolas,monospace; font-size:13px; padding:6px 9px;
+  color:#eafcff; background:#0b1926; border:1px solid #23485f; border-radius:5px;
+}
+input[type=number] { width:104px; }
+input[type=text] { flex:1 1 260px; }
+input[type=color] {
+  width:52px; height:34px; padding:2px; background:#0b1926;
+  border:1px solid #23485f; border-radius:5px; cursor:pointer;
+}
+select {
+  font-family:inherit; font-size:13px; padding:7px 9px; flex:1 1 280px;
+  color:#eafcff; background:#0b1926; border:1px solid #23485f; border-radius:5px;
+  /* senza, la tendina e' larga quanto la voce piu' lunga (gli scenari): sul
+     telefono la pagina diventava 452 px e Chrome la rimpiccioliva tutta */
+  min-width:0; max-width:100%;
+}
+.deflt { font-size:11px; color:#4e7d95; font-family:ui-monospace,Consolas,monospace; }
+
+/* interruttore */
+.sw { display:flex; align-items:center; gap:10px; cursor:pointer; user-select:none; }
+.sw input { display:none; }
+.sw .pista {
+  width:46px; height:24px; border-radius:99px; background:#16293a;
+  border:1px solid #23485f; position:relative; transition:background .13s;
+}
+.sw .pista::after {
+  content:''; position:absolute; top:2px; left:2px; width:18px; height:18px;
+  border-radius:50%; background:#5d8ba4; transition:transform .13s, background .13s;
+}
+.sw input:checked + .pista { background:#0e4a63; border-color:#3fc9f0; }
+.sw input:checked + .pista::after { transform:translateX(22px); background:#5be9ff; }
+.sw .eti { font-size:12.5px; color:#9fc9dc; }
+
+.vuoto { color:#5d8ba4; text-align:center; padding:26px; font-size:13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <a class="indietro" href="index.html"><span class="freccia">&#8592;</span> TORNA ALL'ALLENAMENTO</a>
+  <h1>CONFIGURAZIONE <a href="gui_lightsaber_config.html" hidden>spada</a>
+    <a href="logs.html">registrazioni</a></h1>
+  <div class="sotto">
+    Salvata in questo browser (<span id="fonte">...</span>).
+    ESPORTA scarica un file, IMPORTA lo ricarica, DEFAULT torna ai valori predefiniti.
+  </div>
+
+  <div class="barra">
+    <button id="bSalva" class="primario" disabled>SALVA</button>
+    <button id="bRileggi">Rileggi</button>
+    <button id="bAnnulla" disabled>Annulla modifiche</button>
+    <label class="auto"><input type="checkbox" id="cAuto"> salva mentre trascino</label>
+    <button id="bEsporta" title="scarica la configurazione">ESPORTA</button>
+    <button id="bImporta" title="carica una configurazione">IMPORTA</button>
+    <button id="bDefault" title="torna ai valori predefiniti">DEFAULT</button>
+    <input type="file" id="fImporta" accept=".txt,text/plain" hidden>
+    <span class="spazio"></span>
+    <input type="search" id="filtro" placeholder="filtra parametri...">
+    <div id="stato">caricamento...</div>
+  </div>
+
+  <div id="avvisi"></div>
+  <div id="lista"></div>
+
+</div>
+
+<script>
+'use strict';
+
+/* ==========================================================================
+   GUI di configurazione.
+
+   I limiti NON si possono ricavare da config.txt: quel file contiene valori,
+   non vincoli. E nemmeno dai suoi commenti - dicono i valori TIPICI, che sono
+   un'altra cosa da quelli VALIDI (vr_distance_px e' commentato "55-90" ma
+   accetta 0-400, e restringere lo slider al commento vieterebbe proprio le
+   prove che servono a tarare).
+
+   L'unica fonte vera e' il blocco SPEC dentro index.html. Lo si legge senza
+   toccare quel file e senza copiarne niente: si ritaglia il blocco contando
+   le graffe e lo si VALUTA passando cinque etichette al posto delle funzioni
+   di parsing. Non e' una regex sulla semantica, quindi regge se un giorno il
+   blocco viene riformattato: si romperebbe solo cambiandone la forma. E un
+   parametro aggiunto domani a SPEC compare qui da solo.
+   ========================================================================== */
+
+var SPEC = null;       /* tipi e limiti, da index.html */
+var DOC = null;        /* descrizioni ed enumerazioni, dai commenti */
+var DISCO = {};        /* valori come stanno su disco, in stringa */
+var ORA = {};          /* valori correnti nei widget, in stringa */
+var CHIAVI = [];       /* ordine di comparsa */
+var timerAuto = null;
+
+var $ = function (s) { return document.querySelector(s); };
+var statoEl = $('#stato'), listaEl = $('#lista'), avvisiEl = $('#avvisi');
+
+/* -------------------------------------------------------------------------
+   1. Estrazione di SPEC da index.html
+   ------------------------------------------------------------------------- */
+
+function estraiSpec(sorgente) {
+  var inizio = sorgente.indexOf('var SPEC = {');
+  if (inizio < 0) throw new Error('blocco "var SPEC = {" non trovato in index.html');
+
+  /* Scansione a graffe, saltando le stringhe: cosi' non importa come e'
+     formattato il blocco, ne' quante righe occupa. */
+  var apertura = sorgente.indexOf('{', inizio);
+  var i = apertura, prof = 0, virg = null, ch;
+  while (i < sorgente.length) {
+    ch = sorgente.charAt(i);
+    if (virg) {
+      if (ch === '\\') i++;
+      else if (ch === virg) virg = null;
+    } else if (ch === '"' || ch === "'") {
+      virg = ch;
+    } else if (ch === '{') {
+      prof++;
+    } else if (ch === '}') {
+      prof--;
+      if (prof === 0) break;
+    }
+    i++;
+  }
+  if (prof !== 0) throw new Error('graffe non bilanciate nel blocco SPEC');
+
+  var blocco = sorgente.slice(apertura, i + 1);
+  /* Le funzioni di parsing diventano etichette: SPEC.fov_deg.p vale 'num'. */
+  var f = new Function('pInt', 'pNum', 'pB01', 'pHex', 'pStr', 'return ' + blocco + ';');
+  var spec = f('int', 'num', 'b01', 'hex', 'str');
+  if (!spec || typeof spec !== 'object') throw new Error('SPEC non e\' un oggetto');
+  return spec;
+}
+
+/* Le chiavi della spada (lightsaber_ble_*, lightsaber_calib_*, ...) non stanno
+   nel blocco SPEC: ci vengono versate a runtime con
+   Object.assign(SPEC, SaberBLE.spec()), che qui non gira. La loro fonte e' il
+   JSON #param-schema dello stesso index.html: lo si legge e si aggiungono a
+   SPEC le chiavi che mancano, nello stesso formato a etichette. Quelle che
+   SPEC ha gia' (owner "trainer") restano le sue. Senza, tutte le chiavi della
+   spada comparirebbero in rosso come "sconosciute all'app". */
+function aggiungiSchema(spec, sorgente) {
+  var doc = new DOMParser().parseFromString(sorgente, 'text/html');
+  var el = doc.getElementById('param-schema');
+  if (!el) return 0;
+  var schema = JSON.parse(el.textContent);
+  var n = 0;
+  Object.keys(schema).forEach(function (k) {
+    if (spec[k]) return;
+    var d = schema[k];
+    var e = { def: d.def, p: d.type };
+    if (d.min !== undefined) { e.min = d.min; e.max = d.max; }
+    if (d.clamp) e.clamp = true;
+    if (d.step !== undefined) e.step = d.step;
+    if (d.values) e.values = d.values;
+    spec[k] = e;
+    n++;
+  });
+  return n;
+}
+
+/* -------------------------------------------------------------------------
+   2. Lettura di config.txt: valori, ordine, commenti
+   ------------------------------------------------------------------------- */
+
+function leggiConfig(testo) {
+  var voci = {}, ordine = [], commento = [];
+  testo.split(/\r?\n/).forEach(function (raw) {
+    var t = raw.trim();
+    if (!t) { commento = []; return; }                 /* la riga vuota chiude il blocco */
+    if (t.charAt(0) === '#') { commento.push(t.replace(/^#\s?/, '')); return; }
+    var eq = t.indexOf('=');
+    if (eq < 0) { commento = []; return; }
+    var k = t.slice(0, eq).trim();
+    voci[k] = { valore: t.slice(eq + 1).trim(), commento: commento.slice() };
+    ordine.push(k);
+    commento = [];
+  });
+  return { voci: voci, ordine: ordine };
+}
+
+/* Nel file una voce lunga va a capo e la continuazione e' RIENTRATA:
+
+     # 0 = nessuna rotazione automatica: la vista segue solo
+     #     l'orientamento reale rilevato dal telefono
+
+   Senza ricucirle, l'etichetta finisce troncata a meta' frase. Si uniscono
+   le righe che iniziano con uno spazio alla precedente. */
+function righeLogiche(commento) {
+  var fuori = [];
+  commento.forEach(function (riga) {
+    if (fuori.length && /^\s+\S/.test(riga)) {
+      fuori[fuori.length - 1] += ' ' + riga.trim();
+    } else {
+      fuori.push(riga.trim());
+    }
+  });
+  return fuori;
+}
+
+function eUnaEnumerazione(riga) { return /^-?\d+\s*=/.test(riga); }
+
+/* Dalle righe tipo "0 = prato verde" o "0 = nascosto, 1 = visibile" si ricavano
+   i nomi per tendine e interruttori. E' una convenzione del file, non una
+   garanzia: se non torna, il controllo mostra i numeri e si vede subito. */
+function enumerazioni(commento) {
+  var mappa = {}, trovato = false;
+  /* La virgola separa due voci sulla stessa riga ("0 = nascosto, 1 = visibile"),
+     ma NON quando sta dentro una parentesi ("(muro bianco, pavimento grigio)"):
+     con un banale [^,]+ le voci della tendina si troncavano li'. */
+  var re = /(^|,)\s*(-?\d+)\s*=\s*((?:[^,(]|\([^)]*\))+)/g;
+  righeLogiche(commento).forEach(function (riga) {
+    if (!eUnaEnumerazione(riga)) return;
+    var m;
+    re.lastIndex = 0;
+    while ((m = re.exec(riga)) !== null) {
+      var testo = m[3].trim();
+      if (testo.length > 100) testo = testo.slice(0, 97) + '...';
+      mappa[m[2]] = testo;
+      trovato = true;
+    }
+  });
+  return trovato ? mappa : null;
+}
+
+/* Accanto a un interruttore non c'e' spazio per una frase intera: si tiene la
+   parte che porta l'informazione e si butta la parentesi o la spiegazione dopo
+   i due punti, che comunque sono gia' nella descrizione qui sopra. */
+function breve(testo) {
+  var t = testo.split(/\s*[(:]/)[0].trim();
+  if (!t) t = testo;
+  if (t.length > 58) t = t.slice(0, 55) + '...';
+  return t;
+}
+
+/* Le righe "N = ..." finiscono nel controllo solo per gli interruttori e per
+   le tendine. Per tutto il resto NON vengono usate, e allora vanno lasciate
+   nella descrizione: su grid_offset_x la riga che conta e'
+   "0 = centrata, positivo = verso destra", e toglierla da un parametro che
+   resta un cursore vuol dire cancellare l'unica spiegazione del segno. */
+function usaEnum(sp, enu) {
+  if (!sp || !enu) return false;
+  if (sp.p === 'b01') return !!(enu['0'] || enu['1']);
+  if (sp.p === 'int' && sp.min !== undefined && (sp.max - sp.min) <= 20) {
+    for (var n = sp.min; n <= sp.max; n++) if (!enu[String(n)]) return false;
+    return true;
+  }
+  return false;
+}
+
+/* La descrizione e' il commento, meno le righe di enumerazione SE queste
+   compaiono gia' nel controllo: ripeterle la' sarebbe rumore. */
+function descrizione(commento, togliEnum) {
+  return righeLogiche(commento)
+    .filter(function (r) { return !(togliEnum && eUnaEnumerazione(r)); })
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/* Commenti e ordine dal file pubblicato, valori da quello che usa l'app.
+   Con una copia salvata in questo browser vale SOLO quella: una chiave che
+   li' manca l'app la prende dal default, non dal file pubblicato. */
+function unisci(pub, usato, copiaLocale) {
+  if (!pub) return usato;
+  var voci = {}, ordine = pub.ordine.slice();
+  pub.ordine.forEach(function (k) {
+    var u = usato.voci[k];
+    /* valore undefined = l'app usa il default */
+    voci[k] = { valore: u ? u.valore : (copiaLocale ? undefined : pub.voci[k].valore),
+                commento: pub.voci[k].commento };
+  });
+  usato.ordine.forEach(function (k) {
+    if (voci[k]) return;
+    voci[k] = usato.voci[k];
+    ordine.push(k);
+  });
+  return { voci: voci, ordine: ordine };
+}
+
+/* -------------------------------------------------------------------------
+   3. Caricamento
+   ------------------------------------------------------------------------- */
+
+function stato(testo, classe) {
+  statoEl.textContent = testo;
+  statoEl.className = classe || '';
+}
+
+function avviso(html) {
+  var d = document.createElement('div');
+  d.className = 'avviso';
+  d.innerHTML = html;
+  avvisiEl.appendChild(d);
+}
+
+function carica() {
+  avvisiEl.innerHTML = '';
+  stato('caricamento...');
+  var t = Date.now();
+  return Promise.all([
+    WebStore.leggiFile('index.html'),
+    /* vr3dsaber_web: la copia salvata in questo browser, se no il
+       config.txt pubblicato (vedi js/web/store.js). */
+    WebStore.testoConfig().catch(function (e) {
+      throw new Error('configurazione non leggibile: ' + e.message);
+    }),
+    /* descrizioni sempre dal file pubblicato: una copia salvata tempo fa in
+       questo browser ha ancora i commenti di allora */
+    WebStore.testoPubblicato().catch(function () { return null; })
+  ]).then(function (res) {
+    mostraFonte();
+    if (WebStore.copiaOffline()) {
+      avviso('<b>Pagina aperta come file:</b> si usa la copia offline del ' + WebStore.copiaOffline() + '.');
+    }
+    try {
+      SPEC = estraiSpec(res[0]);
+      try {
+        aggiungiSchema(SPEC, res[0]);
+      } catch (e2) {
+        avviso('<b>Parametri della spada non riconosciuti</b> (' + e2.message + ').');
+      }
+    } catch (e) {
+      SPEC = null;
+      avviso('<b>Limiti non disponibili</b> (' + e.message + '): i valori si scrivono a mano.');
+    }
+    DOC = unisci(res[2] !== null ? leggiConfig(res[2]) : null, leggiConfig(res[1]), WebStore.configLocale());
+    costruisci();
+  }).catch(function (e) {
+    stato(e.message, 'err');
+    listaEl.innerHTML = '<div class="vuoto">Niente da mostrare: ' + e.message + '</div>';
+  });
+}
+
+/* -------------------------------------------------------------------------
+   4. Costruzione dei controlli
+   ------------------------------------------------------------------------- */
+
+/* L'unione delle due fonti, nell'ordine del file: prima le chiavi di
+   config.txt (l'ordine l'ha gia' deciso chi ha scritto il file), poi quelle
+   che stanno in SPEC ma nel file non ci sono ancora. */
+function elencoChiavi() {
+  var viste = {}, fuori = [];
+  DOC.ordine.forEach(function (k) { if (!viste[k]) { viste[k] = 1; fuori.push(k); } });
+  if (SPEC) {
+    Object.keys(SPEC).forEach(function (k) { if (!viste[k]) { viste[k] = 1; fuori.push(k); } });
+  }
+  return fuori;
+}
+
+function passo(sp) {
+  if (sp.step !== undefined) return sp.step;   /* dallo schema della spada */
+  if (sp.p === 'int') return 1;
+  var ampiezza = (sp.max - sp.min);
+  if (ampiezza <= 2) return 0.01;
+  if (ampiezza <= 25) return 0.05;
+  if (ampiezza <= 200) return 0.5;
+  return 1;
+}
+
+function costruisci() {
+  CHIAVI = elencoChiavi();
+  DISCO = {};
+  ORA = {};
+  listaEl.innerHTML = '';
+
+  if (!CHIAVI.length) {
+    listaEl.innerHTML = '<div class="vuoto">Nessun parametro trovato.</div>';
+    stato('niente da modificare', 'err');
+    return;
+  }
+
+  var sconosciuti = [];
+  CHIAVI.forEach(function (k) {
+    var sp = SPEC ? SPEC[k] : null;
+    var voce = DOC.voci[k];
+    var val = (voce && voce.valore !== undefined) ? voce.valore : (sp ? String(sp.def) : '');
+    DISCO[k] = val;
+    ORA[k] = val;
+    if (SPEC && !sp) sconosciuti.push(k);
+    listaEl.appendChild(riga(k, sp, voce));
+  });
+
+  if (sconosciuti.length) {
+    avviso('<b>Parametri non riconosciuti, ignorati:</b> ' + sconosciuti.join(', ') + '.');
+  }
+
+  aggiornaBarra();
+  stato(CHIAVI.length + ' parametri');
+}
+
+function riga(k, sp, voce) {
+  var box = document.createElement('div');
+  box.className = 'par' + (SPEC && !sp ? ' ignoto' : '');
+  box.dataset.chiave = k;
+
+  /* --- intestazione --- */
+  var testa = document.createElement('div');
+  testa.className = 'testa';
+
+  var nome = document.createElement('span');
+  nome.className = 'chiave';
+  nome.textContent = k;
+  testa.appendChild(nome);
+
+  var tipo = document.createElement('span');
+  tipo.className = 'tipo';
+  tipo.textContent = etichettaTipo(sp);
+  testa.appendChild(tipo);
+
+  if (SPEC && !sp) {
+    testa.appendChild(marchio('rosso', 'non riconosciuto'));
+  }
+
+  var rip = document.createElement('button');
+  rip.className = 'rip';
+  rip.textContent = 'default';
+  rip.disabled = !sp;
+  if (sp) {
+    rip.title = 'rimetti ' + sp.def;
+    rip.addEventListener('click', function () { imposta(k, String(sp.def), true); });
+  }
+  testa.appendChild(rip);
+  box.appendChild(testa);
+
+  /* --- descrizione dai commenti --- */
+  var d = voce ? descrizione(voce.commento, usaEnum(sp, enumerazioni(voce.commento))) : '';
+  if (d) {
+    var pd = document.createElement('div');
+    pd.className = 'desc';
+    pd.textContent = d;
+    box.appendChild(pd);
+  }
+
+  /* --- controllo --- */
+  var ctrl = document.createElement('div');
+  ctrl.className = 'ctrl';
+  costruisciControllo(ctrl, k, sp, voce);
+  if (sp) {
+    var dd = document.createElement('span');
+    dd.className = 'deflt';
+    dd.textContent = 'default ' + sp.def;
+    ctrl.appendChild(dd);
+  }
+  box.appendChild(ctrl);
+  return box;
+}
+
+function marchio(colore, testo) {
+  var s = document.createElement('span');
+  s.className = 'marchio ' + colore;
+  s.textContent = testo;
+  return s;
+}
+
+function etichettaTipo(sp) {
+  if (!sp) return '?';
+  if (sp.p === 'b01') return '0 | 1';
+  if (sp.p === 'hex') return 'colore';
+  if (sp.p === 'str') return 'testo';
+  if (sp.p === 'enum') return 'scelta';
+  var t = sp.p === 'int' ? 'intero' : 'decimale';
+  if (sp.min === undefined) return t;
+  return t + ' ' + sp.min + '..' + sp.max + (sp.clamp ? ' (limita)' : '');
+}
+
+function costruisciControllo(ctrl, k, sp, voce) {
+  var val = ORA[k];
+  var enu = voce ? enumerazioni(voce.commento) : null;
+
+  /* --- interruttore --- */
+  if (sp && sp.p === 'b01') {
+    var lab = document.createElement('label');
+    lab.className = 'sw';
+    var chk = document.createElement('input');
+    chk.type = 'checkbox';
+    chk.checked = (val === '1');
+    var pista = document.createElement('span');
+    pista.className = 'pista';
+    var eti = document.createElement('span');
+    eti.className = 'eti';
+    function scrivi() {
+      var v = chk.checked ? '1' : '0';
+      eti.textContent = (enu && enu[v]) ? breve(enu[v]) : (chk.checked ? 'attivo' : 'disattivo');
+    }
+    scrivi();
+    chk.addEventListener('change', function () { scrivi(); imposta(k, chk.checked ? '1' : '0'); });
+    lab.appendChild(chk); lab.appendChild(pista); lab.appendChild(eti);
+    ctrl.appendChild(lab);
+    ctrl._scrivi = function (v) { chk.checked = (v === '1'); scrivi(); };
+    return;
+  }
+
+  /* --- tendina: intero corto di cui si conoscono TUTTI i nomi --- */
+  if (sp && sp.p === 'int' && enu) {
+    if (usaEnum(sp, enu)) {
+      var sel = document.createElement('select');
+      for (var j = sp.min; j <= sp.max; j++) {
+        var o = document.createElement('option');
+        o.value = String(j);
+        o.textContent = j + ' - ' + enu[String(j)];
+        sel.appendChild(o);
+      }
+      sel.value = val;
+      sel.addEventListener('change', function () { imposta(k, sel.value); });
+      ctrl.appendChild(sel);
+      ctrl._scrivi = function (v) { sel.value = v; };
+      return;
+    }
+  }
+
+  /* --- tendina: enum dello schema della spada (valori testuali) --- */
+  if (sp && sp.p === 'enum' && sp.values) {
+    var selE = document.createElement('select');
+    sp.values.forEach(function (v) {
+      var o = document.createElement('option');
+      o.value = v; o.textContent = v;
+      selE.appendChild(o);
+    });
+    selE.value = val;
+    selE.addEventListener('change', function () { imposta(k, selE.value); });
+    ctrl.appendChild(selE);
+    ctrl._scrivi = function (v) { selE.value = v; };
+    return;
+  }
+
+  /* --- colore --- */
+  if (sp && sp.p === 'hex') {
+    var col = document.createElement('input');
+    col.type = 'color';
+    var testo = document.createElement('input');
+    testo.type = 'text';
+    testo.style.flex = '0 0 110px';
+    function metti(v) {
+      testo.value = v;
+      col.value = /^#[0-9a-fA-F]{6}$/.test(v) ? v : '#000000';
+    }
+    metti(val);
+    col.addEventListener('input', function () { metti(col.value); imposta(k, col.value, false, true); });
+    testo.addEventListener('input', function () {
+      if (/^#[0-9a-fA-F]{6}$/.test(testo.value)) { col.value = testo.value; imposta(k, testo.value); }
+    });
+    ctrl.appendChild(col); ctrl.appendChild(testo);
+    ctrl._scrivi = metti;
+    return;
+  }
+
+  /* --- cursore + casella, per tutto cio' che ha un intervallo --- */
+  if (sp && (sp.p === 'int' || sp.p === 'num') && sp.min !== undefined) {
+    var st = passo(sp);
+    var cur = document.createElement('input');
+    cur.type = 'range';
+    cur.min = sp.min; cur.max = sp.max; cur.step = st; cur.value = val;
+    var num = document.createElement('input');
+    num.type = 'number';
+    num.min = sp.min; num.max = sp.max; num.step = st; num.value = val;
+
+    cur.addEventListener('input', function () { num.value = cur.value; imposta(k, cur.value, false, true); });
+    num.addEventListener('input', function () {
+      var v = parseFloat(num.value);
+      if (isNaN(v)) return;
+      /* Si limita qui, cosi' un valore impossibile non arriva mai al file. */
+      v = Math.min(sp.max, Math.max(sp.min, v));
+      cur.value = v;
+      imposta(k, String(v));
+    });
+    num.addEventListener('blur', function () {
+      var v = parseFloat(num.value);
+      if (isNaN(v)) { num.value = ORA[k]; return; }
+      num.value = Math.min(sp.max, Math.max(sp.min, v));
+    });
+    ctrl.appendChild(cur); ctrl.appendChild(num);
+    ctrl._scrivi = function (v) { cur.value = v; num.value = v; };
+    return;
+  }
+
+  /* --- testo libero: stringhe, e tutto cio' di cui non si sa niente --- */
+  var txt = document.createElement('input');
+  txt.type = 'text';
+  txt.value = val;
+  txt.addEventListener('input', function () { imposta(k, txt.value); });
+  ctrl.appendChild(txt);
+  ctrl._scrivi = function (v) { txt.value = v; };
+}
+
+/* -------------------------------------------------------------------------
+   5. Modifica, salvataggio
+   ------------------------------------------------------------------------- */
+
+function imposta(k, v, riscrivi, trascinando) {
+  ORA[k] = v;
+  var box = listaEl.querySelector('[data-chiave="' + k + '"]');
+  if (box) {
+    box.classList.toggle('mod', ORA[k] !== DISCO[k]);
+    if (riscrivi && box.querySelector('.ctrl')._scrivi) box.querySelector('.ctrl')._scrivi(v);
+  }
+  aggiornaBarra();
+  if ($('#cAuto').checked) {
+    /* Trascinando il cursore arrivano decine di eventi al secondo: si aspetta
+       che la mano si fermi, se no si scrive il file a raffica. */
+    clearTimeout(timerAuto);
+    timerAuto = setTimeout(salva, trascinando ? 400 : 250);
+  }
+}
+
+function cambiate() {
+  return CHIAVI.filter(function (k) { return ORA[k] !== DISCO[k]; });
+}
+
+function aggiornaBarra() {
+  var n = cambiate().length;
+  $('#bSalva').disabled = (n === 0);
+  $('#bAnnulla').disabled = (n === 0);
+  $('#bSalva').textContent = n ? 'SALVA (' + n + ')' : 'SALVA';
+}
+
+function salva() {
+  var lista = cambiate();
+  if (!lista.length) return Promise.resolve();
+
+  var carico = {};
+  lista.forEach(function (k) { carico[k] = ORA[k]; });
+
+  stato('salvataggio...');
+  /* vr3dsaber_web: stessa validazione e stessa risposta di POST /save_config,
+     ma il file riscritto resta in questo browser. */
+  return WebStore.salvaConfig(carico).then(function (res) {
+    lista.forEach(function (k) { DISCO[k] = ORA[k]; });
+    listaEl.querySelectorAll('.par.mod').forEach(function (e) { e.classList.remove('mod'); });
+    aggiornaBarra();
+
+    /* Il Trainer aperto in un'altra scheda di questo browser lo rilegge
+       subito; su un ALTRO dispositivo non arriva: va esportato e importato. */
+    mostraFonte();
+    stato('salvato', 'ok');
+  }).catch(function (e) {
+    stato('NON salvato: ' + e.message, 'err');
+  });
+}
+
+function annulla() {
+  CHIAVI.forEach(function (k) {
+    if (ORA[k] === DISCO[k]) return;
+    imposta(k, DISCO[k], true);
+  });
+  stato('modifiche annullate');
+}
+
+/* -------------------------------------------------------------------------
+   6. Avvio
+   ------------------------------------------------------------------------- */
+
+$('#bSalva').addEventListener('click', function () { salva(); });
+
+/* --- vr3dsaber_web: il file vive nel browser ---------------------------- */
+function mostraFonte() {
+  var quando = WebStore.configSalvataIl();
+  $('#fonte').textContent = WebStore.configLocale()
+    ? 'modificata il ' + (quando ? new Date(quando).toLocaleString() : '')
+    : 'nessuna modifica';
+  $('#bDefault').disabled = !WebStore.configLocale();
+}
+$('#bEsporta').addEventListener('click', function () {
+  WebStore.esportaConfig().catch(function (e) { stato('NON esportato: ' + e.message, 'err'); });
+});
+$('#bImporta').addEventListener('click', function () { $('#fImporta').click(); });
+$('#fImporta').addEventListener('change', function () {
+  var f = this.files && this.files[0];
+  this.value = '';
+  if (!f) return;
+  if (cambiate().length && !confirm('Le modifiche non salvate andranno perse. Continuare?')) return;
+  f.text().then(function (t) {
+    WebStore.importaConfig(t);
+    return carica();
+  }).then(function () { stato('importato ' + f.name, 'ok'); })
+    .catch(function (e) { stato('NON importato: ' + e.message, 'err'); });
+});
+$('#bDefault').addEventListener('click', function () {
+  if (!confirm('Tornare ai valori predefiniti? Le modifiche salvate vanno perse.')) return;
+  WebStore.ripristinaConfig();
+  carica().then(function () { stato('valori predefiniti ripristinati', 'ok'); });
+});
+/* Salvataggi dall'altro configuratore (altra scheda): si rilegge, se qui non
+   c'e' niente in sospeso. */
+WebStore.onConfigCambiata(function () { if (!cambiate().length) carica(); });
+$('#bAnnulla').addEventListener('click', annulla);
+$('#bRileggi').addEventListener('click', function () {
+  if (cambiate().length && !confirm('Le modifiche non salvate andranno perse. Continuare?')) return;
+  carica();
+});
+
+$('#filtro').addEventListener('input', function () {
+  var q = this.value.trim().toLowerCase();
+  listaEl.querySelectorAll('.par').forEach(function (e) {
+    var testo = (e.dataset.chiave + ' ' + (e.querySelector('.desc') ? e.querySelector('.desc').textContent : '')).toLowerCase();
+    e.style.display = (!q || testo.indexOf(q) >= 0) ? '' : 'none';
+  });
+});
+
+window.addEventListener('beforeunload', function (e) {
+  if (cambiate().length) { e.preventDefault(); e.returnValue = ''; }
+});
+
+carica();
+</script>
+</body>
+</html>

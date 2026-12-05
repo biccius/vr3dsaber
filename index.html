@@ -1,0 +1,3123 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex, notranslate">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Lightsaber 3D Trainer</title>
+<!-- vr3dsaber_web: app installabile (PWA), gira senza server. -->
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+<meta name="theme-color" content="#04070d">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<!-- ==========================================================================
+     SCHEMA DEI PARAMETRI - fonte unica dei default e dei min/max.
+
+     Lo leggono in quattro: SaberBLE (dal DOM, via js/saber-ble/config.js),
+     gui_lightsaber_config.html (fetch + DOMParser su questo file),
+     config_gui.html (idem, per non segnalare come "sconosciute" le chiavi
+     lightsaber_*) e js/web/store.js (per validare i salvataggi dei
+     configuratori, come faceva server.py in vr3dsaber). Un solo posto:
+     se lo si duplicasse, prima o poi due copie direbbero cose diverse.
+
+     Campi che finiscono in SPEC del Trainer: def, type, min, max, clamp.
+     Campi solo per la GUI: step, unit, group, desc, live, owner, values.
+
+     owner="trainer"       -> chiave che sta GIA' nel blocco SPEC qui sotto.
+                              Qui ce n'e' una copia per i cursori della GUI:
+                              def/min/max/clamp devono restare IDENTICI a
+                              quelli di SPEC, che e' la copia che conta.
+     owner="lightsaber-ble" -> chiave di SaberBLE, versata in SPEC con
+                              Object.assign(SPEC, SaberBLE.spec()).
+     owner="game"           -> chiave del gioco (js/game/), versata in SPEC
+                              nello stesso modo: config.js le tratta come
+                              quelle di SaberBLE.
+     ========================================================================== -->
+<script type="application/json" id="param-schema">
+{
+  "lightsaber_color":            { "def": "#5be9ff", "type": "hex", "group": "Aspetto", "owner": "trainer", "live": true,
+                                   "desc": "Colore della lama." },
+  "lightsaber_hilt_color":       { "def": "#2c3036", "type": "hex", "group": "Aspetto", "owner": "trainer", "live": true,
+                                   "desc": "Colore del manico." },
+  "lightsaber_blade_length_px":  { "def": 220, "type": "int", "min": 8, "max": 5000, "step": 5, "unit": "px", "group": "Aspetto", "owner": "trainer", "live": true,
+                                   "desc": "Lunghezza della lama a schermo." },
+  "lightsaber_trail_enabled":    { "def": 1, "type": "b01", "group": "Aspetto", "owner": "trainer", "live": true,
+                                   "desc": "Scia dietro ai fendenti veloci." },
+  "lightsaber_trail_ms":         { "def": 140, "type": "int", "min": 20, "max": 1000, "clamp": true, "step": 10, "unit": "ms", "group": "Aspetto", "owner": "trainer", "live": true,
+                                   "desc": "Durata della scia." },
+  "lightsaber_trail_min_dps":    { "def": 400, "type": "int", "min": 0, "max": 3000, "clamp": true, "step": 25, "unit": "dps", "group": "Aspetto", "owner": "trainer", "live": true,
+                                   "desc": "Velocita' minima della lama per la scia." },
+  "lightsaber_trail_full_dps":   { "def": 1200, "type": "int", "min": 50, "max": 5000, "clamp": true, "step": 50, "unit": "dps", "group": "Aspetto", "owner": "trainer", "live": true,
+                                   "desc": "Velocita' a cui la scia e' piena." },
+  "lightsaber_hilt_length_px":   { "def": 52, "type": "int", "min": 6, "max": 2000, "clamp": true, "step": 2, "unit": "px", "group": "Aspetto", "owner": "trainer", "live": true,
+                                   "desc": "Lunghezza del manico a schermo." },
+  "lightsaber_scale":            { "def": 1.0, "type": "num", "min": 0.05, "max": 20, "step": 0.05, "group": "Aspetto", "owner": "trainer", "live": true,
+                                   "desc": "Dimensione della spada. 1.0 = normale." },
+  "lightsaber_zoom":             { "def": 1.0, "type": "num", "min": 0.1, "max": 10, "step": 0.05, "group": "Aspetto", "owner": "trainer", "live": true,
+                                   "desc": "Distanza della spada dagli occhi. Sopra 1 = piu' vicina, sotto 1 = piu' lontana." },
+  "lightsaber_position_x":       { "def": 0.0, "type": "num", "min": -5, "max": 5, "step": 0.01, "group": "Aspetto", "owner": "trainer", "live": true,
+                                   "desc": "Posizione orizzontale della spada. 0 = centro, negativo = a sinistra." },
+  "lightsaber_position_y":       { "def": -0.05, "type": "num", "min": -5, "max": 5, "step": 0.01, "group": "Aspetto", "owner": "trainer", "live": true,
+                                   "desc": "Posizione verticale della spada. 0 = centro, negativo = in basso." },
+  "fov_deg":                     { "def": 100, "type": "num", "min": 30, "max": 150, "step": 1, "unit": "gradi", "group": "Vista", "owner": "trainer", "live": true,
+                                   "desc": "Campo visivo, in gradi. Per i visori di solito 90-110." },
+  "stereo_mode":                 { "def": 1, "type": "b01", "group": "Vista", "owner": "trainer", "live": true,
+                                   "desc": "Modalita' di visualizzazione. 0 = vista singola (telefono in mano), 1 = vista doppia (visore)." },
+  "vr_distance_px":              { "def": 70, "type": "int", "min": 0, "max": 400, "clamp": true, "step": 1, "unit": "px", "group": "Vista", "owner": "trainer", "live": true,
+                                   "desc": "Profondita' 3D: distanza fra le due camere. Tipico 55-90, 0 = scena piatta." },
+  "stereo_shift_px":             { "def": 0, "type": "int", "min": -1500, "max": 1500, "clamp": true, "step": 5, "unit": "px", "group": "Vista", "owner": "trainer", "live": true,
+                                   "desc": "Allineamento delle due immagini a schermo. Negativo = piu' vicine. Regolalo finche' nel visore si fondono." },
+  "swap_eyes":                   { "def": 0, "type": "b01", "group": "Vista", "owner": "trainer", "live": true,
+                                   "desc": "Scambia le immagini dei due occhi. 0 = normale, 1 = scambiate." },
+  "render_pixel_ratio_max":      { "def": 1.5, "type": "num", "min": 0.5, "max": 3, "clamp": true, "step": 0.25, "group": "Vista", "owner": "trainer", "live": true,
+                                   "desc": "Risoluzione massima di disegno. Piu' bassa = piu' fluido." },
+  "render_adaptive":             { "def": 1, "type": "b01", "group": "Vista", "owner": "trainer", "live": true,
+                                   "desc": "Abbassa da sola la risoluzione quando il gioco rallenta." },
+  "render_pixel_ratio_min":      { "def": 0.75, "type": "num", "min": 0.5, "max": 3, "clamp": true, "step": 0.25, "group": "Vista", "owner": "trainer", "live": true,
+                                   "desc": "Risoluzione minima per la regolazione automatica." },
+  "render_fps_min":              { "def": 40, "type": "int", "min": 15, "max": 120, "clamp": true, "step": 5, "unit": "fps", "group": "Vista", "owner": "trainer", "live": true,
+                                   "desc": "Sotto questi fps la risoluzione automatica scende." },
+  "show_grid":                   { "def": 0, "type": "b01", "group": "Vista", "owner": "trainer", "live": true,
+                                   "desc": "Griglia oraria sopra la scena. 0 = nascosta, 1 = visibile." },
+  "grid_zoom":                   { "def": 1.0, "type": "num", "min": 0.1, "max": 5, "step": 0.05, "group": "Vista", "owner": "trainer", "live": true,
+                                   "desc": "Dimensione della griglia. 1.0 = normale." },
+  "grid_offset_x":               { "def": 0, "type": "int", "min": -400, "max": 400, "clamp": true, "step": 5, "unit": "px", "group": "Vista", "owner": "trainer", "live": true,
+                                   "desc": "Spostamento orizzontale della griglia. Positivo = a destra." },
+  "grid_offset_y":               { "def": 0, "type": "int", "min": -400, "max": 400, "clamp": true, "step": 5, "unit": "px", "group": "Vista", "owner": "trainer", "live": true,
+                                   "desc": "Spostamento verticale della griglia. Positivo = in alto." },
+  "show_debug_info":             { "def": 0, "type": "b01", "group": "Debug", "owner": "trainer", "live": true,
+                                   "desc": "Pannello di debug: FPS, sensori, parametri attivi. 0 = nascosto, 1 = visibile." },
+  "refresh_poll_sec":            { "def": 0, "type": "int", "min": 0, "max": 3600, "step": 1, "unit": "s", "group": "Debug", "owner": "trainer", "live": true,
+                                   "desc": "Ogni quanti secondi ricaricare la configurazione. 0 = solo a mano." },
+
+  "lightsaber_ble_name_prefix":  { "def": "", "type": "str", "group": "BLE", "owner": "lightsaber-ble", "live": false,
+                                   "desc": "Filtro per nome nella ricerca della spada. Vuoto = tutte, serve solo con piu' spade." },
+  "lightsaber_ble_reconnect_attempts": { "def": 3, "type": "int", "min": 0, "max": 10, "step": 1, "group": "BLE", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Tentativi di riconnessione dopo una disconnessione. 0 = nessuno." },
+  "lightsaber_ble_reconnect_delay_ms": { "def": 1000, "type": "int", "min": 200, "max": 10000, "step": 100, "unit": "ms", "group": "BLE", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Attesa fra due tentativi di riconnessione." },
+
+  "lightsaber_connect_ok_delay_ms": { "def": 600, "type": "int", "min": 0, "max": 3000, "step": 50, "unit": "ms", "group": "Connessione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Pausa fra connessione riuscita e calibrazione." },
+  "lightsaber_data_check_tol_g": { "def": 0.15, "type": "num", "min": 0.02, "max": 0.5, "step": 0.01, "unit": "g", "group": "Connessione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Tolleranza del controllo sui primi dati ricevuti." },
+  "lightsaber_stream_timeout_ms": { "def": 3000, "type": "int", "min": 500, "max": 20000, "step": 100, "unit": "ms", "group": "Connessione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Attesa massima del primo dato dalla spada." },
+  "lightsaber_max_dt_ms":        { "def": 200, "type": "int", "min": 20, "max": 1000, "step": 10, "unit": "ms", "group": "Connessione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Pausa massima fra due dati: oltre, il dato viene scartato." },
+
+  "lightsaber_calib_still_hold_ms": { "def": 2000, "type": "int", "min": 500, "max": 10000, "step": 100, "unit": "ms", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Quanto tenere ferma la spada per convalidare una posa." },
+  "lightsaber_calib_still_window_ms": { "def": 500, "type": "int", "min": 100, "max": 2000, "step": 50, "unit": "ms", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Finestra di misura della quiete." },
+  "lightsaber_calib_still_ground_gyro_dps": { "def": 2, "type": "num", "min": 0.05, "max": 20, "step": 0.05, "unit": "dps", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Soglia di quiete del giroscopio, spada a terra. Se lo step non si chiude, alzala." },
+  "lightsaber_calib_still_ground_acc_g": { "def": 0.02, "type": "num", "min": 0.001, "max": 0.2, "step": 0.001, "unit": "g", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Soglia di quiete dell'accelerometro, spada a terra. Meglio a spada spenta." },
+  "lightsaber_calib_still_hand_gyro_dps": { "def": 8, "type": "num", "min": 0.5, "max": 40, "step": 0.1, "unit": "dps", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Soglia di quiete del giroscopio, spada in mano." },
+  "lightsaber_calib_still_hand_acc_g": { "def": 0.06, "type": "num", "min": 0.005, "max": 0.3, "step": 0.005, "unit": "g", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Soglia di quiete dell'accelerometro, spada in mano." },
+  "lightsaber_calib_motion_gyro_dps": { "def": 30, "type": "num", "min": 5, "max": 200, "step": 1, "unit": "dps", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Movimento minimo richiesto fra uno step e il successivo." },
+  "lightsaber_calib_tol_horizontal_deg": { "def": 15, "type": "num", "min": 3, "max": 45, "step": 1, "unit": "gradi", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Tolleranza sulla lama orizzontale, anche per il ricentraggio." },
+  "lightsaber_calib_tol_up_deg": { "def": 20, "type": "num", "min": 3, "max": 45, "step": 1, "unit": "gradi", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Tolleranza sulla lama verticale." },
+  "lightsaber_calib_right_yaw_deg": { "def": 90, "type": "num", "min": 45, "max": 135, "step": 1, "unit": "gradi", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Rotazione attesa per la posa a ore 3." },
+  "lightsaber_calib_tol_yaw_deg": { "def": 25, "type": "num", "min": 5, "max": 60, "step": 1, "unit": "gradi", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Tolleranza sulla posa a ore 3." },
+  "lightsaber_calib_verify_right": { "def": 1, "type": "b01", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Step di controllo a ore 3. 0 = saltato, 1 = eseguito." },
+  "lightsaber_calib_acq_sec":    { "def": 10, "type": "num", "min": 3, "max": 30, "step": 1, "unit": "s", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Durata della misura a terra. Piu' lunga = piu' precisa." },
+  "lightsaber_calib_blink_ms":   { "def": 500, "type": "int", "min": 100, "max": 2000, "step": 50, "unit": "ms", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Velocita' del lampeggio durante la calibrazione." },
+  "lightsaber_gyro_scale_test":  { "def": 0, "type": "b01", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Test di precisione del giroscopio prima della calibrazione (giri su un piano). 0 = saltato, 1 = eseguito." },
+  "lightsaber_gyro_scale_turns": { "def": 5, "type": "int", "min": 2, "max": 10, "step": 1, "unit": "giri", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Giri per verso nel test di precisione." },
+  "lightsaber_roll_calib":       { "def": 0, "type": "b01", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Calibrazione dei roll dopo le pose: 3 roll in un verso e 3 nell'altro, per una soglia dell'onda d'urto per ciascun verso. Si rifa' a ogni RICALIBRA; AVANTI riusa quella salvata. 0 = saltata, 1 = eseguita." },
+  "lightsaber_gyro_scale_comp":  { "def": 1, "type": "b01", "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Applica la correzione del test di precisione." },
+  "lightsaber_rezero_min_tremor_dps": { "def": 0.6, "type": "num", "min": 0, "max": 5, "step": 0.1, "unit": "dps", "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Sotto questo tremore la spada e' considerata appoggiata. 0 = mai." },
+  "lightsaber_thermal_reference": { "def": "riferimenti/prova_termica_2026-09-26.json", "type": "str", "group": "Orientamento", "owner": "lightsaber-ble", "live": false,
+                                   "desc": "Prova termica di riferimento, se il telefono non ne ha una. Vuoto = nessuna." },
+  "lightsaber_thermal_comp":     { "def": 1, "type": "b01", "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Compensa l'effetto della temperatura sul giroscopio." },
+  "lightsaber_bias_autoupdate_max_jump_dps": { "def": 0.25, "type": "num", "min": 0, "max": 5, "step": 0.05, "unit": "dps", "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Scarta ricalibrazioni automatiche troppo diverse dalla precedente. 0 = nessun controllo." },
+  "lightsaber_thermal_test":     { "def": 0, "type": "b01", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Prova termica prima della calibrazione, con la spada ferma a terra. 0 = saltata, 1 = eseguita." },
+  "lightsaber_thermal_test_min": { "def": 12, "type": "int", "min": 1, "max": 30, "step": 1, "unit": "min", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Durata della prova termica." },
+  "lightsaber_calib_ground_prep_sec": { "def": 8, "type": "int", "min": 0, "max": 30, "step": 1, "unit": "s", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Secondi per appoggiare la spada prima della posa a terra." },
+  "lightsaber_calib_fade_sec":   { "def": 5, "type": "num", "min": 0, "max": 15, "step": 0.5, "unit": "s", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Durata della verifica finale della calibrazione. 0 = saltata." },
+  "lightsaber_calib_color":      { "def": "#FFD400", "type": "hex", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Colore della posa a terra sulla pagina." },
+  "lightsaber_calib_real_blade_blink": { "def": 1, "type": "b01", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Lampeggio anche sulla lama vera, in calibrazione e nel countdown. 0 = solo sulla pagina, 1 = anche sulla lama." },
+  "lightsaber_calib_advance_delay_ms": { "def": 500, "type": "int", "min": 0, "max": 3000, "step": 50, "unit": "ms", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Pausa fra uno step e il successivo." },
+  "lightsaber_calib_hint_timeout_sec": { "def": 60, "type": "int", "min": 10, "max": 300, "step": 5, "unit": "s", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Dopo quanto mostrare un suggerimento se lo step non si completa." },
+  "lightsaber_calib_haptic":     { "def": 1, "type": "b01", "group": "Calibrazione", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Vibrazione a ogni step completato e al ricentraggio." },
+
+  "lightsaber_visor_countdown_sec": { "def": 12, "type": "int", "min": 0, "max": 60, "step": 1, "unit": "s", "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Secondi per indossare il visore prima di iniziare." },
+  "lightsaber_orientation_source": { "def": "firmware", "type": "enum", "values": ["firmware", "browser", "auto"], "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Origine dell'orientamento: firmware (consigliato, calcolato dalla spada), browser (calcolato qui) o auto." },
+  "lightsaber_clash_blank_ms":   { "def": 150, "type": "int", "min": 0, "max": 1000, "step": 10, "unit": "ms", "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Dopo un colpo, per quanto ignorare l'accelerometro. 0 = mai." },
+  "lightsaber_gyro_saturation_dps": { "def": 1900, "type": "num", "min": 100, "max": 4000, "step": 10, "unit": "dps", "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Velocita' oltre la quale il giroscopio e' considerato saturo." },
+  "lightsaber_fusion_algo":      { "def": "madgwick", "type": "enum", "values": ["madgwick", "mahony"], "group": "Orientamento", "owner": "lightsaber-ble", "live": false,
+                                   "desc": "Algoritmo di fusione, solo con origine browser." },
+  "lightsaber_fusion_beta_min":  { "def": 0.01, "type": "num", "min": 0, "max": 0.5, "step": 0.005, "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Correzione minima, durante i colpi. Troppo alta = la spada si ribalta." },
+  "lightsaber_fusion_beta_max":  { "def": 0.1, "type": "num", "min": 0, "max": 1, "step": 0.005, "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Correzione massima, a spada ferma. Troppo bassa = la spada deriva." },
+  "lightsaber_fusion_acc_gate_g": { "def": 0.15, "type": "num", "min": 0.02, "max": 1, "step": 0.01, "unit": "g", "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Oltre questo scarto da 1 g l'accelerometro viene ignorato." },
+  "lightsaber_fusion_smoothing": { "def": 0.3, "type": "num", "min": 0, "max": 0.95, "step": 0.05, "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Smorzamento del movimento. 0 = nessuno, troppo alto = spada in ritardo." },
+  "lightsaber_bias_autoupdate":  { "def": 1, "type": "b01", "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Ricalibra da solo il giroscopio quando la spada e' ferma." },
+  "lightsaber_bias_autoupdate_still_sec": { "def": 3, "type": "num", "min": 1, "max": 20, "step": 0.5, "unit": "s", "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Secondi di quiete prima della ricalibrazione automatica." },
+  "lightsaber_bias_autoupdate_alpha": { "def": 0.05, "type": "num", "min": 0.001, "max": 0.5, "step": 0.005, "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Velocita' della ricalibrazione automatica." },
+  "lightsaber_firmware_yaw_bias_comp": { "def": 1, "type": "b01", "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Corregge la deriva orizzontale della spada, con origine firmware." },
+  "lightsaber_temp_poll_sec": { "def": 10, "type": "int", "min": 0, "max": 300, "step": 1, "unit": "s", "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Ogni quanti secondi leggere la temperatura della spada. 0 = mai." },
+  "lightsaber_prediction_max_ms": { "def": 50, "type": "int", "min": 0, "max": 100, "step": 5, "unit": "ms", "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Anticipo del movimento, per fendenti piu' fluidi. 0 = spento." },
+  "lightsaber_clamp_front_hemisphere": { "def": 1, "type": "b01", "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Impedisce alla lama di puntare verso di te. 0 = nessun limite, 1 = attivo." },
+  "lightsaber_recenter_hold_sec": { "def": 3, "type": "num", "min": 0, "max": 10, "step": 0.5, "unit": "s", "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Secondi con la lama ferma e puntata al centro per ricentrare. 0 = gesto spento." },
+  "lightsaber_recenter_max_yaw_deg": { "def": 40, "type": "num", "min": 5, "max": 180, "step": 1, "unit": "gradi", "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Quanto la lama puo' scostarsi dal centro per ricentrare. 180 = nessun limite." },
+  "lightsaber_recenter_double_tap": { "def": 1, "type": "b01", "group": "Orientamento", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Doppio tap sullo schermo per ricentrare." },
+
+  "lightsaber_log_imu":          { "def": 0, "type": "b01", "group": "Debug", "owner": "lightsaber-ble", "live": true,
+                                   "desc": "Registra i dati della spada, visibili in Registrazioni." },
+
+  "lightsaber_battle_roll_start_hardness": { "def": 1.0, "type": "num", "min": 1.0, "max": 3.0, "step": 0.05, "group": "Battaglia", "owner": "lightsaber-ble", "live": false,
+                                   "desc": "Forza del roll per iniziare la partita. 1.0 = normale. Vale dalla connessione successiva." },
+  "lightsaber_battle_roll_blast_hardness": { "def": 1.5, "type": "num", "min": 1.0, "max": 3.0, "step": 0.05, "group": "Battaglia", "owner": "lightsaber-ble", "live": false,
+                                   "desc": "Forza del roll per l'onda d'urto. Vale dalla connessione successiva." },
+  "lightsaber_volume_percent":   { "def": -1, "type": "int", "min": -1, "max": 100, "step": 1, "unit": "%", "group": "Battaglia", "owner": "lightsaber-ble", "live": false,
+                                   "desc": "Volume della spada (firmware 1.0.6 o successivo). -1 = quello salvato nella spada, 0..100 = lo imposta alla connessione, solo fino al riavvio della spada: non viene scritto nella sua SD." },
+  "lightsaber_mute_enabled":     { "def": -1, "type": "int", "min": -1, "max": 1, "step": 1, "group": "Battaglia", "owner": "lightsaber-ble", "live": false,
+                                   "desc": "Silenzio con la lama orizzontale e ferma (firmware 1.0.6 o successivo). -1 = come salvato nella spada, 0 = mai, 1 = permesso. Si imposta alla connessione, solo fino al riavvio della spada." },
+
+  "game_enabled":                { "def": 1, "type": "b01", "group": "Gioco", "owner": "game", "live": true,
+                                   "desc": "Partita dopo il countdown. 0 = solo allenamento libero, 1 = partita." },
+  "game_blast_enabled":          { "def": 1, "type": "b01", "group": "Gioco", "owner": "game", "live": true,
+                                   "desc": "Onda d'urto: con l'energia carica un roll distrugge tutti i nemici." },
+  "game_blast_reminder_sec":     { "def": 20, "type": "int", "min": 0, "max": 120, "step": 1, "unit": "s", "group": "Gioco", "owner": "game", "live": true,
+                                   "desc": "Con l'energia carica la voce ripete \"roll now\" ogni tanti secondi, al massimo 2 volte per carica. 0 = mai." },
+  "game_blast_swing_lockout_ms": { "def": 1000, "type": "int", "min": 0, "max": 3000, "step": 50, "unit": "ms", "group": "Gioco", "owner": "game", "live": true,
+                                   "desc": "Un roll che arriva entro questo tempo da un fendente non fa partire l'onda d'urto: evita le onde involontarie quando si gira il polso mentre si colpisce. 0 = nessun blocco." },
+  "game_blast_roll_source":      { "def": "spada", "type": "enum", "values": ["spada", "app"], "group": "Gioco", "owner": "game", "live": true,
+                                   "desc": "Chi riconosce il roll dell'onda d'urto. spada = il firmware, con una soglia sola per i due versi. app = soglie per verso dalla calibrazione dei roll (lightsaber_roll_calib); senza calibrazione dei roll decide la spada. Il roll di partenza lo riconosce sempre la spada." },
+  "game_blast_roll_factor":      { "def": 0.6, "type": "num", "min": 0.3, "max": 1.0, "step": 0.05, "group": "Gioco", "owner": "game", "live": true,
+                                   "desc": "Con game_blast_roll_source=app: un roll vale se supera questa frazione del picco tipico dei tuoi roll in quel verso. Piu' basso = onda piu' facile (e piu' involontaria)." },
+  "game_blast_kills":            { "def": 12, "type": "int", "min": 3, "max": 60, "step": 1, "group": "Gioco", "owner": "game", "live": true,
+                                   "desc": "Nemici da distruggere per caricare l'onda d'urto." },
+  "game_wave_recenter_required": { "def": 0, "type": "b01", "group": "Gioco", "owner": "game", "live": true,
+                                   "desc": "Fra un'ondata e l'altra bisogna puntare la spada davanti. 0 = facoltativo, 1 = obbligatorio." },
+  "game_wave_pause_s":           { "def": 4, "type": "num", "min": 2, "max": 20, "step": 0.5, "unit": "s", "group": "Gioco", "owner": "game", "live": true,
+                                   "desc": "Durata massima della pausa fra le ondate." },
+  "game_drift_learning":         { "def": 0, "type": "b01", "group": "Gioco", "owner": "game", "live": true,
+                                   "desc": "Corregge da sola la deriva della spada durante la partita." },
+  "game_horizon_recenter":       { "def": 1, "type": "b01", "group": "Gioco", "owner": "game", "live": true,
+                                   "desc": "In partita, lama orizzontale e ferma per qualche secondo = ricentraggio (anello verde, \"ALLINEATA\"). 0 = spento, 1 = attivo." },
+  "game_auto_recenter":          { "def": 1, "type": "b01", "group": "Gioco", "owner": "game", "live": true,
+                                   "desc": "Chiede di riallineare la spada quando la mira sembra sbagliata. 0 = mai, 1 = attivo." },
+  "game_hit_assist_m":           { "def": 0.15, "type": "num", "min": 0, "max": 0.6, "step": 0.01, "unit": "m", "group": "Gioco", "owner": "game", "live": true,
+                                   "desc": "Aiuto alla mira: distanza entro cui un fendente deciso colpisce. 0 = spento." },
+  "game_hit_assist_reach":       { "def": 0.25, "type": "num", "min": 0, "max": 1, "step": 0.05, "group": "Gioco", "owner": "game", "live": true,
+                                   "desc": "Aiuto alla mira: lama piu' lunga nei fendenti decisi (0.25 = +25%). 0 = spento." },
+  "game_hit_assist_vert_m":      { "def": 0.25, "type": "num", "min": 0, "max": 0.6, "step": 0.01, "unit": "m", "group": "Gioco", "owner": "game", "live": true,
+                                   "desc": "Aiuto alla mira in verticale: distanza sopra o sotto il nemico. 0 = spento." },
+  "game_audio_enabled":          { "def": 1, "type": "b01", "group": "Gioco", "owner": "game", "live": true,
+                                   "desc": "Musica, voci ed effetti della partita. 0 = muta, 1 = attivo." },
+  "game_music_path":             { "def": "mp3/music/background.mp3", "type": "str", "group": "Gioco", "owner": "game", "live": true,
+                                   "desc": "File della musica di sottofondo." },
+  "game_music_volume":           { "def": 60, "type": "int", "min": 0, "max": 100, "step": 5, "unit": "%", "group": "Gioco", "owner": "game", "live": true,
+                                   "desc": "Volume della musica." },
+  "game_voice_volume":           { "def": 100, "type": "int", "min": 0, "max": 100, "step": 5, "unit": "%", "group": "Gioco", "owner": "game", "live": true,
+                                   "desc": "Volume delle voci." },
+  "game_sfx_volume":             { "def": 80, "type": "int", "min": 0, "max": 100, "step": 5, "unit": "%", "group": "Gioco", "owner": "game", "live": true,
+                                   "desc": "Volume degli effetti." }
+}
+</script>
+
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:100%; height:100%; overflow:hidden; background:#04070d; color:#cfefff;
+  font-family:'Trebuchet MS',Verdana,sans-serif;
+  -webkit-user-select:none; user-select:none;
+  -webkit-tap-highlight-color:transparent; touch-action:none;
+}
+.screen { position:fixed; inset:0; display:none; }
+.screen.on { display:block; }
+
+/* ---------- splash ---------- */
+#splash {
+  background:
+    radial-gradient(ellipse at 50% 38%, #0d2c44 0%, #061019 55%, #04070d 100%);
+  align-items:center; justify-content:center; flex-direction:column;
+}
+#splash.on { display:flex; }
+#splash::after {                       /* riga d'orizzonte sotto il titolo */
+  content:''; position:absolute; left:0; right:0; top:50%; height:1px;
+  background:linear-gradient(90deg,transparent,#2bb6ff55 25%,#5be9ff88 50%,#2bb6ff55 75%,transparent);
+  pointer-events:none;
+}
+h1 {
+  font-size:clamp(20px,6.4vw,58px); letter-spacing:.16em; font-weight:700;
+  color:#eafcff; text-align:center; line-height:1.3; padding:0 14px;
+  text-shadow:0 0 6px #5be9ff, 0 0 20px #2bb6ff, 0 0 52px #0a6bd8;
+}
+#sub {
+  margin-top:14px; font-size:clamp(10px,2.6vw,15px); letter-spacing:.34em;
+  color:#6fb6d8; text-transform:uppercase;
+}
+/* Il pulsante INIZIA dello splash e' quello montato da SaberBLE (collega la
+   spada): ha l'aspetto che aveva il vecchio INIZIA del Trainer. */
+#splash #sb-connetti {
+  margin-top:min(9vh,64px); padding:14px 54px; font-size:clamp(15px,3.6vw,22px);
+  letter-spacing:.3em; font-weight:700; font-family:inherit;
+  color:#eafcff; background:rgba(12,52,80,.45); cursor:pointer;
+  border:2px solid #5be9ff; border-radius:999px;
+  box-shadow:0 0 12px #2bb6ff88, inset 0 0 14px #2bb6ff44;
+  text-shadow:0 0 8px #5be9ff;
+}
+#splash #sb-connetti:active { background:rgba(40,120,170,.6); box-shadow:0 0 26px #5be9ff; }
+#note {
+  position:absolute; left:0; right:0; bottom:12px; text-align:center;
+  font-size:11px; color:#5e8aa0; padding:0 16px; line-height:1.5;
+}
+#note b { color:#ff8b6b; font-weight:400; }
+#web-link {
+  margin-top:min(5vh,34px); display:flex; gap:10px; flex-wrap:wrap; justify-content:center;
+  padding:0 16px; position:relative; z-index:1;
+}
+#web-link a {
+  font-size:clamp(10px,2.4vw,13px); letter-spacing:.2em; color:#8fd6f5; text-decoration:none;
+  padding:7px 14px; border:1px solid #2bb6ff66; border-radius:999px; background:rgba(12,52,80,.3);
+}
+#web-link a:active { background:rgba(40,120,170,.6); }
+
+/* ---------- vr ---------- */
+#gl, #hud, #dial, #game { position:absolute; inset:0; width:100%; height:100%; display:block; }
+#gl  { z-index:1; }
+#hud, #dial, #game { z-index:2; pointer-events:none; }
+
+#btns { position:absolute; z-index:4; top:6px; right:6px; display:flex; gap:6px; }
+#btns button {
+  width:36px; height:36px; border-radius:50%; font-size:15px; line-height:1;
+  font-family:inherit; color:#bfeeff; background:rgba(6,22,34,.42);
+  border:1px solid rgba(91,233,255,.45); opacity:.5; cursor:pointer;
+}
+#btns button:active { opacity:1; background:rgba(30,90,130,.7); }
+
+#dbg {
+  position:absolute; z-index:3; left:5px; top:5px; display:none;
+  font:9px/1.32 ui-monospace,'Consolas',monospace; white-space:pre;
+  color:#8fe6ff; background:rgba(0,10,18,.55); padding:4px 6px;
+  border-radius:3px; border:1px solid rgba(91,233,255,.2);
+  max-height:97%; overflow:hidden; pointer-events:none;
+}
+
+/* Fallback per i browser che non concedono screen.orientation.lock():
+   finche' il telefono e' in verticale la vista stereo e' inutilizzabile,
+   quindi si chiede di ruotarlo invece di mostrarla storta. */
+#rotate {
+  position:absolute; z-index:5; inset:0; display:none;
+  align-items:center; justify-content:center; flex-direction:column;
+  background:#04070d; text-align:center; padding:24px;
+  font-size:18px; letter-spacing:.2em; color:#bfeeff;
+}
+#rotate span { font-size:52px; margin-bottom:18px; display:block; }
+
+/* Cartello di diagnosi: compare solo se dopo qualche secondo nella schermata
+   VR non e' ancora arrivato NESSUN evento di orientamento. Senza, una vista
+   ferma sembra una pagina rotta e non si capisce da cosa dipende. */
+#nosens {
+  position:absolute; z-index:3; left:50%; top:10px; transform:translateX(-50%);
+  display:none; max-width:92%; padding:10px 14px; text-align:center;
+  background:rgba(40,6,4,.86); border:1px solid #ff6a4a; border-radius:6px;
+  color:#ffd9cf; font-size:12px; line-height:1.55; pointer-events:none;
+}
+#nosens b { display:block; color:#ff8b6b; letter-spacing:.14em; margin-bottom:5px; }
+#nosens code { color:#ffe9a8; font-family:ui-monospace,Consolas,monospace; }
+@media (orientation:portrait) { #vr.on #rotate { display:flex; } }
+
+/* ==========================================================================
+   SaberBLE (js/saber-ble/): connessione, calibrazione, countdown, avvisi.
+   Tutti gli id e le classi hanno il prefisso sb-, quindi non toccano niente
+   del Trainer. Copiato da vrsaber/saber_ble.html senza lo splash e senza
+   l'anteprima 3D di prova, che qui non servono: a disegnare e' il Trainer.
+   ========================================================================== */
+/* ---------- pulsanti ---------- */
+.sb-btn {
+  font-family:inherit; color:#eafcff; background:rgba(12,52,80,.45); cursor:pointer;
+  border:2px solid #5be9ff; border-radius:999px;
+  box-shadow:0 0 12px #2bb6ff88, inset 0 0 14px #2bb6ff44;
+  text-shadow:0 0 8px #5be9ff; letter-spacing:.2em; font-weight:700;
+  padding:12px 28px; font-size:15px;
+}
+.sb-btn:active { background:rgba(40,120,170,.6); box-shadow:0 0 26px #5be9ff; }
+.sb-btn-grande { padding:16px 40px; font-size:clamp(14px,3.6vw,20px); letter-spacing:.26em; }
+.sb-btn-piccolo { padding:9px 18px; font-size:13px; letter-spacing:.12em; border-width:1px; }
+.sb-btn-alt { border-color:#ffb46b; color:#ffe6cf; box-shadow:0 0 12px #ff9b4a66, inset 0 0 14px #ff9b4a33; text-shadow:0 0 8px #ffb46b; }
+
+.sb-start { margin-top:min(7vh,48px); display:flex; flex-direction:column; align-items:center; gap:14px; width:100%; }
+.sb-noti { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; max-width:560px; }
+.sb-noti-tit { width:100%; text-align:center; font-size:10px; letter-spacing:.3em; color:#5e8aa0; text-transform:uppercase; }
+.sb-nota { font-size:12px; color:#5e8aa0; line-height:1.55; text-align:center; max-width:560px; margin-top:6px; }
+.sb-nota code, .sb-avviso code { color:#ffe9a8; font-family:ui-monospace,Consolas,monospace; }
+.sb-avviso {
+  max-width:560px; padding:12px 16px; border-radius:6px; line-height:1.6;
+  background:rgba(40,6,4,.86); border:1px solid #ff6a4a; color:#ffd9cf; font-size:13px;
+}
+
+/* ---------- popup a schermo intero ---------- */
+.sb-modal { position:fixed; inset:0; z-index:40; display:none; background:rgba(4,7,13,.96); }
+.sb-modal.sb-on { display:block; }
+.sb-popup {
+  position:absolute; inset:0; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:14px; text-align:center;
+  padding:22px 16px;
+  padding-top:calc(22px + env(safe-area-inset-top));
+  padding-bottom:calc(22px + env(safe-area-inset-bottom));
+  padding-left:calc(16px + env(safe-area-inset-left));
+  padding-right:calc(16px + env(safe-area-inset-right));
+  overflow-y:auto; overflow-x:hidden;
+}
+.sb-tit { font-size:clamp(16px,4.6vw,30px); letter-spacing:.24em; color:#eafcff; text-shadow:0 0 8px #5be9ff,0 0 22px #2bb6ff; font-weight:700; }
+.sb-sub { font-size:13px; letter-spacing:.14em; color:#6fb6d8; line-height:1.6; }
+.sb-passo { font-size:10px; letter-spacing:.34em; color:#4d7c94; text-transform:uppercase; }
+.sb-riga { display:flex; gap:14px; flex-wrap:wrap; justify-content:center; }
+.sb-errore { max-width:560px; padding:12px 16px; border-radius:6px; line-height:1.6; background:rgba(40,6,4,.86); border:1px solid #ff6a4a; color:#ffd9cf; font-size:13px; }
+
+/* ---------- checklist di connessione ---------- */
+.sb-check { list-style:none; width:100%; max-width:420px; display:flex; flex-direction:column; gap:10px; }
+.sb-check-riga { display:flex; align-items:center; gap:12px; font-size:14px; color:#6c93a8; text-align:left; }
+.sb-pallino {
+  width:16px; height:16px; border-radius:50%; flex:0 0 16px;
+  background:#1b2a35; border:1px solid #2f4a5c; transition:background .25s, box-shadow .25s;
+}
+.sb-check-testo { flex:1; }
+.sb-check-extra { font:11px ui-monospace,Consolas,monospace; color:#4d7c94; }
+.sb-check-riga.sb-corso { color:#8fc9e0; }
+.sb-check-riga.sb-corso .sb-pallino { background:#2bb6ff; box-shadow:0 0 8px #2bb6ff; animation:sb-pulsa 1s ease-in-out infinite; }
+.sb-check-riga.sb-ok { color:#cfefff; }
+.sb-check-riga.sb-ok .sb-pallino { background:#49f08a; border-color:#49f08a; box-shadow:0 0 12px #49f08a; animation:sb-accendi .35s ease-out; }
+.sb-check-riga.sb-ko { color:#ffd9cf; }
+.sb-check-riga.sb-ko .sb-pallino { background:#ff6a4a; border-color:#ff6a4a; box-shadow:0 0 12px #ff6a4a; }
+@keyframes sb-pulsa { 0%,100%{opacity:1} 50%{opacity:.35} }
+@keyframes sb-accendi { from { transform:scale(.3); } to { transform:scale(1); } }
+
+/* ---------- calibrazione ---------- */
+.sb-popup-calib { gap:10px; }
+.sb-ill { width:min(84vw,340px); }
+.sb-svg { width:100%; height:auto; display:block; }
+.sb-svg-txt { fill:#4d7c94; font:11px 'Trebuchet MS',sans-serif; letter-spacing:.12em; }
+.sb-svg-ore { fill:#8fe6ff; font:700 13px ui-monospace,Consolas,monospace; }
+.sb-istr { font-size:clamp(13px,3.4vw,17px); line-height:1.6; color:#cfefff; max-width:520px; }
+.sb-anello { position:relative; width:110px; height:110px; }
+.sb-anello svg { width:100%; height:100%; transform:rotate(-90deg); }
+.sb-anello-bg { fill:none; stroke:#182d3a; stroke-width:7; }
+.sb-anello-fg { fill:none; stroke:#2bb6ff; stroke-width:7; stroke-linecap:round; transition:stroke-dashoffset .08s linear; }
+.sb-posa-ok .sb-anello-fg { stroke:#49f08a; filter:drop-shadow(0 0 6px #49f08a); }
+.sb-fatto .sb-anello-fg { stroke:#49f08a; filter:drop-shadow(0 0 14px #49f08a); }
+.sb-anello-num {
+  position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  font:700 20px ui-monospace,Consolas,monospace; color:#8fe6ff;
+}
+.sb-stato { font-size:14px; letter-spacing:.1em; color:#8fc9e0; min-height:1.4em; }
+.sb-fatto .sb-stato { color:#49f08a; text-shadow:0 0 10px #49f08a; }
+.sb-barra { width:min(84vw,340px); }
+.sb-barra-fg { height:8px; width:0%; border-radius:4px; background:linear-gradient(90deg,#2bb6ff,#5be9ff); box-shadow:0 0 10px #2bb6ff; transition:width .1s linear; }
+.sb-barra.sb-barra-fade .sb-barra-fg { background:linear-gradient(90deg,#8a6a10,#FFD400); box-shadow:0 0 10px #FFD40088; }
+.sb-barra-tit { margin-top:5px; font-size:10px; letter-spacing:.3em; color:#4d7c94; text-transform:uppercase; }
+.sb-hint { font-size:12px; color:#ffb46b; min-height:1.2em; max-width:520px; line-height:1.5; }
+.sb-dett { font:10px ui-monospace,Consolas,monospace; color:#3f6478; min-height:1.2em; }
+/* Le misure di quiete si colorano da sole: verde = sotto soglia. E' la riga
+   che dice perche' uno step non si chiude, senza doverla interpretare. */
+.sb-mis-ok { color:#49f08a; }
+.sb-mis-ko { color:#ff8b6b; }
+
+/* ---------- ruota / tocca / countdown ---------- */
+.sb-popup-ruota { background:#04070d; }
+.sb-ruota-icona { font-size:52px; display:block; }
+.sb-ruota-testo { font-size:18px; letter-spacing:.2em; color:#bfeeff; }
+.sb-popup-tap { cursor:pointer; }
+.sb-tap-testo { font-size:clamp(20px,7vw,46px); letter-spacing:.28em; color:#eafcff; text-shadow:0 0 10px #5be9ff,0 0 30px #2bb6ff; font-weight:700; }
+
+/* Le due meta' dello schermo, per le scritte che si devono leggere con il
+   telefono gia' nel visore. Stesso spostamento della griglia del Trainer:
+   la x va uguale sulle due meta', non specchiata. */
+.sb-popup.sb-stereo, .sb-nosens.sb-stereo, .sb-ring.sb-stereo { display:block; }
+.sb-meta { position:absolute; top:0; bottom:0; width:50%; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+.sb-meta-sx { left:0; }
+.sb-meta-dx { left:50%; }
+.sb-meta-cont { text-align:center; padding:0 10px; }
+.sb-visore-tit { font-size:clamp(14px,3.4vw,26px); letter-spacing:.26em; color:#eafcff; text-shadow:0 0 8px #5be9ff,0 0 24px #2bb6ff; font-weight:700; }
+.sb-visore-num { font:700 clamp(40px,11vw,86px)/1.1 ui-monospace,Consolas,monospace; color:#5be9ff; text-shadow:0 0 16px #2bb6ff; margin:10px 0; }
+.sb-visore-sub { font-size:clamp(10px,2.2vw,14px); color:#8fc9e0; line-height:1.5; max-width:90%; margin:0 auto; }
+/* Pulsa 0 -> 100 -> 0 % in 2 s come la lama vera (battle led pulse 2000). */
+.sb-visore-pulse { width:min(60%,260px); height:8px; margin:12px auto 0; border-radius:4px;
+  background:#ffffff; box-shadow:0 0 14px #ffffff, 0 0 30px #cfefff;
+  animation:sbPulse 2s linear infinite; }
+@keyframes sbPulse { 0% { opacity:0; } 50% { opacity:1; } 100% { opacity:0; } }
+
+/* ---------- avvisi e anello di re-centering sopra la scena ---------- */
+.sb-nosens {
+  position:fixed; z-index:30; left:0; right:0; top:10px; display:none;
+  pointer-events:none; height:120px;
+}
+.sb-nosens .sb-meta-cont, .sb-nosens > .sb-meta-cont {
+  display:inline-block; max-width:92%; padding:10px 14px; text-align:center;
+  background:rgba(40,6,4,.86); border:1px solid #ff6a4a; border-radius:6px;
+  color:#ffd9cf; font-size:12px; line-height:1.55;
+}
+.sb-nosens b { display:block; color:#ff8b6b; letter-spacing:.14em; margin-bottom:5px; }
+.sb-nosens > .sb-meta-cont { position:absolute; left:50%; transform:translateX(-50%); }
+.sb-nosens .sb-meta { align-items:flex-start; }
+
+.sb-ring { position:fixed; z-index:29; inset:0; display:none; pointer-events:none; }
+.sb-ring svg { width:96px; height:96px; transform:rotate(-90deg); }
+.sb-ring-bg { fill:none; stroke:rgba(43,182,255,.18); stroke-width:6; }
+.sb-ring-fg { fill:none; stroke:#49f08a; stroke-width:6; stroke-linecap:round; filter:drop-shadow(0 0 6px #49f08a); }
+.sb-ring-txt { font:700 11px ui-monospace,Consolas,monospace; letter-spacing:.24em; color:#49f08a; margin-top:4px; }
+</style>
+</head>
+<body>
+
+<div id="splash" class="screen on">
+  <h1>LIGHTSABER<br>3D TRAINER</h1>
+  <div id="sub">cardboard vr</div>
+  <!-- Il pulsante INIZIA e le sue note le monta SaberBLE.mountStart(): iniziare
+       vuol dire collegarsi alla spada. L'ingresso senza spada (spada in posa
+       fissa) e' stato tolto su richiesta dell'utente (2026-09-26). -->
+  <div id="sb-start-host"></div>
+  <!-- vr3dsaber_web: senza server nessuno apre i configuratori dal PC; si
+       raggiungono da qui, anche dall'app installata (che non ha barra degli
+       indirizzi). -->
+  <div id="web-link">
+    <a href="config_gui.html">CONFIGURA</a>
+    <!-- nascosto (2026-10-04, scelta dell'utente): CONFIGURA ha gli stessi parametri;
+         la pagina resta raggiungibile dall'indirizzo -->
+    <a href="gui_lightsaber_config.html" hidden>SPADA</a>
+    <a href="logs.html">REGISTRAZIONI</a>
+  </div>
+  <div id="note"></div>
+</div>
+
+<div id="vr" class="screen">
+  <canvas id="gl"></canvas>
+  <canvas id="hud"></canvas>
+  <canvas id="dial"></canvas>
+  <canvas id="game"></canvas>
+  <div id="btns">
+    <button id="bRefresh" title="ricarica la configurazione">&#8635;</button>
+    <button id="bLogout" title="esci">&#9099;</button>
+  </div>
+  <div id="dbg"></div>
+  <div id="nosens"></div>
+  <div id="rotate"><span>&#8635;</span>RUOTA IL TELEFONO</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>window.THREE || document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>');</script>
+
+<!-- SaberBLE. Script classici, non moduli: ognuno legge window.SaberBLE._x
+     degli altri al caricamento, quindi l'ordine conta (api.js per ultimo). E
+     vanno PRIMA dello script del Trainer, che chiama SaberBLE.spec() mentre
+     costruisce SPEC. preview.js non c'e': a disegnare e' il Trainer. -->
+<!-- vr3dsaber_web: config e log nel browser al posto del server. Prima di
+     tutto il resto: lo usano il Trainer, SaberBLE (config.js) e il replay. -->
+<script src="js/web/store.js"></script>
+<script src="js/saber-ble/protocol.js"></script>
+<script src="js/saber-ble/config.js"></script>
+<script src="js/saber-ble/ble.js"></script>
+<script src="js/saber-ble/fusion.js"></script>
+<script src="js/saber-ble/calibration.js"></script>
+<script src="js/saber-ble/thermal.js"></script>
+<script src="js/saber-ble/scale.js"></script>
+<script src="js/saber-ble/rollcal.js"></script>
+<script src="js/saber-ble/ui.js"></script>
+<script src="js/saber-ble/api.js"></script>
+
+<!-- Il gioco (READY?, ROLL TO START!, cinque livelli). Usa THREE e SaberBLE,
+     e riceve dal Trainer scena, testa e spada con GIOCO.init() al boot. -->
+<script src="js/game/levels.js"></script>
+<script src="js/game/fx.js"></script>
+<script src="js/game/enemies.js"></script>
+<script src="js/game/audio.js"></script>
+<script src="js/game/game.js"></script>
+
+<script>
+'use strict';
+
+/* ==========================================================================
+   LIGHTSABER 3D TRAINER - visore cardboard per allenamento con la spada.
+
+   Pagina singola: three.js dal CDN e basta. Nessuna build, nessuna libreria
+   cardboard (le DeviceOrientationControls sono deprecate e in piu' d'una
+   versione sbagliano il segno dell'imbardata): l'orientamento si ricava
+   direttamente da DeviceOrientationEvent con la scomposizione ZXY della
+   specifica W3C.
+
+   La vista RUOTA e basta, non trasla: chi si allena gira su se stesso, non
+   cammina. Per lo stesso motivo la spada e' figlia della testa e non del
+   mondo - non serve nessun tracciamento di posizione.
+   ========================================================================== */
+
+var DEG = Math.PI / 180;
+var BASE_DIST = 0.78;        // distanza dell'impugnatura a lightsaber_zoom=1 (m)
+var IPD_NOM   = 0.064;       // distanza interpupillare (m) a vr_distance_px=70
+var VRPX_NOM  = 70;
+var AUTO360_V = 0.35;        // rad/s del giro automatico (un giro in ~18 s)
+var LOG_MS    = 20;          // un campione ogni 20 ms quando il log e' attivo
+var FLUSH_MS  = 1000;        // scrittura in IndexedDB una volta al secondo
+
+/* --------------------------------------------------------------------------
+   1. CONFIGURAZIONE
+   Ogni parametro ha il suo default e il suo controllo: se la riga e'
+   malformata o il valore e' fuori intervallo si torna al default DI QUEL
+   PARAMETRO e si continua con gli altri, senza mai buttare via l'intero file.
+   -------------------------------------------------------------------------- */
+
+function pInt(s) { return /^[+-]?\d+$/.test(s) ? parseInt(s, 10) : null; }
+function pNum(s) { return /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(s) ? parseFloat(s) : null; }
+function pB01(s) { return s === '0' ? 0 : (s === '1' ? 1 : null); }
+function pHex(s) { return /^#?[0-9a-fA-F]{6}$/.test(s) ? ('#' + s.replace('#', '')) : null; }
+function pStr(s) { return s; }
+
+var SPEC = {
+  vr_distance_px:             { def: 70,        p: pInt, min: 0,    max: 400, clamp: true },
+  stereo_shift_px:            { def: 0,         p: pInt, min: -1500, max: 1500, clamp: true },
+  lightsaber_position_x:      { def: 0.0,       p: pNum, min: -5,   max: 5 },
+  lightsaber_position_y:      { def: -0.05,     p: pNum, min: -5,   max: 5 },
+  stereo_mode:                { def: 1,         p: pB01 },
+  scenario:                   { def: 0,         p: pInt, min: 0,    max: 7 },
+  show_debug_info:            { def: 0,         p: pB01 },
+  lightsaber_scale:           { def: 1.0,       p: pNum, min: 0.05, max: 20 },
+  lightsaber_zoom:            { def: 1.0,       p: pNum, min: 0.1,  max: 10 },
+  lightsaber_blade_length_px: { def: 220,       p: pInt, min: 8,    max: 5000 },
+  lightsaber_color:           { def: '#5be9ff', p: pHex },
+  lightsaber_hilt_color:      { def: '#2c3036', p: pHex },
+  lightsaber_hilt_length_px:  { def: 52,        p: pInt, min: 6,    max: 2000, clamp: true },
+  barrel_distortion:          { def: 0,         p: pB01 },
+  fov_deg:                    { def: 100,       p: pNum, min: 30,   max: 150 },
+  invert_pitch:               { def: 0,         p: pB01 },
+  auto_rotate_demo:           { def: 0,         p: pB01 },
+  swap_eyes:                  { def: 0,         p: pB01 },
+  refresh_poll_sec:           { def: 0,         p: pInt, min: 0,    max: 3600 },
+  auto_360:                   { def: 0,         p: pB01 },
+  log_debug_smartphone:       { def: 0,         p: pB01 },
+  session_log:                { def: 0,         p: pB01 },
+  show_orientation_dial:      { def: 1,         p: pB01 },
+  lightsaber_trail_enabled:   { def: 1,         p: pB01 },
+  lightsaber_trail_ms:        { def: 140,       p: pInt, min: 20,   max: 1000, clamp: true },
+  lightsaber_trail_min_dps:   { def: 400,       p: pInt, min: 0,    max: 3000, clamp: true },
+  lightsaber_trail_full_dps:  { def: 1200,      p: pInt, min: 50,   max: 5000, clamp: true },
+  show_grid:                  { def: 0,         p: pB01 },
+  render_pixel_ratio_max:     { def: 1.5,       p: pNum, min: 0.5,  max: 3, clamp: true },
+  render_adaptive:            { def: 1,         p: pB01 },
+  render_pixel_ratio_min:     { def: 0.75,      p: pNum, min: 0.5,  max: 3, clamp: true },
+  render_fps_min:             { def: 40,        p: pInt, min: 15,   max: 120, clamp: true },
+  grid_zoom:                  { def: 1.0,       p: pNum, min: 0.1,  max: 5 },
+  grid_offset_x:              { def: 0,         p: pInt, min: -400,  max: 400,  clamp: true },
+  grid_offset_y:              { def: 0,         p: pInt, min: -400,  max: 400,  clamp: true }
+};
+
+/* Le chiavi di SaberBLE (solo owner "lightsaber-ble": quelle del Trainer
+   restano definite qui sopra). PRIMA di ORDINE, se no sarebbero attive ma
+   invisibili nell'overlay di debug. */
+Object.assign(SPEC, SaberBLE.spec());
+
+var ORDINE = Object.keys(SPEC);
+
+/* Stato globale dell'applicazione. */
+var S = {
+  cfg: null, cfgStatus: 'mai letto', cfgWarn: [],
+  W: 1, H: 1, scrAngle: 0,
+  inVR: false, headOK: false, oriAbs: false,
+  ori: { a: 0, b: 0, g: 0 },
+  fps: 0, scn: null, risDin: 0,
+  log: null, logImu: null, pollT: null,
+  saberLive: false,            /* per accorgersi del passaggio vivo -> non vivo */
+  yawAvanti: 0,                /* yaw della testa all'ultimo re-zero/ricentraggio */
+  yawDial: 0, dialRifDaSensori: false, dialOra: null,   /* quadrante di orientamento */
+  sess: null,                  /* registrazione di sessione */
+  lama: null, lamaExt: 1,      /* lunghezza della lama e quanto ne e' uscita (gioco) */
+  dialNemici: ''               /* spicchi rossi del quadrante, per ridisegnare solo se cambiano */
+};
+
+function parseConfig(txt) {
+  var out = {}, warn = [], k;
+  for (k in SPEC) out[k] = SPEC[k].def;
+
+  txt.split(/\r?\n/).forEach(function (raw, i) {
+    var line = raw.trim();
+    if (!line || line.charAt(0) === '#') return;
+
+    var eq = line.indexOf('=');
+    if (eq < 0) { warn.push('riga ' + (i + 1) + ': manca "=" -> ignorata'); return; }
+
+    var key = line.slice(0, eq).trim();
+    var val = line.slice(eq + 1).trim();
+    var sp  = SPEC[key];
+    if (!sp) { warn.push('riga ' + (i + 1) + ': parametro sconosciuto "' + key + '"'); return; }
+
+    var v = sp.p(val);
+    if (v === null) {
+      warn.push(key + ': "' + val + '" non valido -> default ' + sp.def);
+      return;
+    }
+    if (sp.min !== undefined && (v < sp.min || v > sp.max)) {
+      if (sp.clamp) {
+        var c = Math.min(sp.max, Math.max(sp.min, v));
+        warn.push(key + ': ' + v + ' fuori intervallo -> limitato a ' + c);
+        v = c;
+      } else {
+        warn.push(key + ': ' + v + ' fuori [' + sp.min + ',' + sp.max + '] -> default ' + sp.def);
+        return;
+      }
+    }
+    out[key] = v;
+  });
+
+  return { cfg: out, warn: warn };
+}
+
+/* vr3dsaber_web: config.txt non lo scrive piu' un server. WebStore da' la
+   copia modificata sul telefono dai configuratori (localStorage) se c'e',
+   altrimenti il config.txt pubblicato accanto alla pagina (i default). */
+function loadConfig(motivo) {
+  return WebStore.testoConfig()
+    .then(function (txt) {
+      var res = parseConfig(txt);
+      S.cfgWarn = res.warn;
+      S.cfgStatus = ora() + ' [' + motivo + '] letto (' +
+                    (WebStore.configLocale() ? 'modificata' : 'valori predefiniti') +
+                    '), ' + res.warn.length + ' avvisi';
+      res.warn.forEach(function (w) { console.warn('[config] ' + w); });
+      applyConfig(res.cfg);
+    })
+    .catch(function (e) {
+      var msg = (e && e.message) || String(e);
+      S.cfgStatus = ora() + ' [' + motivo + '] NON letto (' + msg + ')';
+      console.warn('[config] ' + S.cfgStatus);
+      /* Al primo avvio senza file si parte comunque, tutto a default.
+         Su un refresh fallito restano invece i valori gia' attivi. */
+      if (!S.cfg) { S.cfgWarn = ['configurazione non raggiungibile: valori predefiniti']; applyConfig(parseConfig('').cfg); }
+    });
+}
+
+function ora() { return new Date().toLocaleTimeString(); }
+
+function applyConfig(next) {
+  var old = S.cfg;
+  S.cfg = next;
+
+  if (!old || old.scenario !== next.scenario) buildScenario(next.scenario);
+  if (old && old.render_pixel_ratio_max !== next.render_pixel_ratio_max) resize();
+
+  applyCameras();
+  applySaber();
+  drawHud();
+  dbgEl.style.display = next.show_debug_info ? 'block' : 'none';
+  applyAudio();
+  applyLogging(old);
+  applyPoll(old);
+  /* Un solo lettore di config.txt: SaberBLE riceve la config gia' analizzata
+     invece di rileggere il file per conto suo (il suo poll e' spento al boot). */
+  SaberBLE.applyConfig(next);
+  applyLogImu();
+  applySessione();
+  sessConfig();
+  S.dialOra = null;                     /* ridisegna il quadrante di orientamento */
+  /* scenario nuovo = luci e nebbia nuove = shader nuovi: vanno ripreparati */
+  if (!old || old.scenario !== next.scenario) preriscalda();
+}
+
+function applyPoll(old) {
+  var s = S.cfg.refresh_poll_sec;
+  if (old && old.refresh_poll_sec === s) return;
+  if (S.pollT) { clearInterval(S.pollT); S.pollT = null; }
+  if (s > 0) S.pollT = setInterval(function () { loadConfig('poll ' + s + 's'); }, s * 1000);
+}
+
+/* --------------------------------------------------------------------------
+   2. TEXTURE PROCEDURALI
+   Tutto disegnato su canvas: il file resta autonomo e non servono asset di
+   terzi in nessuno scenario.
+   -------------------------------------------------------------------------- */
+
+var maxAniso = 1;
+
+function mkTex(w, h, draw, rx, ry) {
+  var c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  var t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(rx || 1, ry || 1);
+  t.anisotropy = maxAniso;
+  return t;
+}
+
+function rnd(a, b) { return a + Math.random() * (b - a); }
+
+function texGradiente(stops) {
+  return mkTex(8, 256, function (x, w, h) {
+    var g = x.createLinearGradient(0, 0, 0, h);
+    for (var i = 0; i < stops.length; i++) g.addColorStop(i / (stops.length - 1), stops[i]);
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+  });
+}
+
+function texRumore(base, chiaro, scuro, granelli, rx) {
+  return mkTex(128, 128, function (x, w, h) {
+    x.fillStyle = base; x.fillRect(0, 0, w, h);
+    for (var i = 0; i < granelli; i++) {
+      x.fillStyle = Math.random() < 0.5 ? chiaro : scuro;
+      x.globalAlpha = rnd(0.06, 0.34);
+      var s = rnd(1, 5);
+      x.fillRect(rnd(0, w), rnd(0, h), s, s);
+    }
+    x.globalAlpha = 1;
+  }, rx, rx);
+}
+
+function texErba()       { return texRumore('#4c7a32', '#6fa347', '#33561f', 4200, 220); }
+function texRuggine()    { return texRumore('#5d3b2a', '#8f5c36', '#2c1a12', 3200, 1); }
+function texMetalloScuro() { return texRumore('#2a2a2e', '#45454c', '#141417', 2400, 1); }
+function texCemento()    { return texRumore('#6f7a6c', '#8b968a', '#4b544a', 2600, 1); }
+function texPannelli() {
+  return mkTex(128, 128, function (x, w, h) {
+    x.fillStyle = '#9aa2aa'; x.fillRect(0, 0, w, h);
+    for (var i = 0; i < 1400; i++) {
+      x.fillStyle = Math.random() < 0.5 ? '#b3bcc4' : '#7d858d';
+      x.globalAlpha = rnd(0.05, 0.22);
+      x.fillRect(rnd(0, w), rnd(0, h), rnd(1, 6), rnd(1, 3));
+    }
+    x.globalAlpha = 1;
+    x.strokeStyle = '#5d656d'; x.lineWidth = 2;
+    x.strokeRect(1, 1, w - 2, h - 2);
+    x.strokeStyle = '#c3ccd4'; x.lineWidth = 1;
+    x.beginPath(); x.moveTo(0, h / 2); x.lineTo(w, h / 2); x.stroke();
+  });
+}
+
+function texMattoni() {
+  return mkTex(128, 128, function (x, w, h) {
+    x.fillStyle = '#4e5a4c'; x.fillRect(0, 0, w, h);      /* malta */
+    var righe = 8, hh = h / righe;
+    for (var r = 0; r < righe; r++) {
+      var off = (r % 2) ? -w / 8 : 0;
+      for (var c = 0; c < 4; c++) {
+        var bx = off + c * (w / 4), by = r * hh;
+        x.fillStyle = 'rgb(' + Math.round(rnd(96, 124)) + ',' +
+                               Math.round(rnd(106, 132)) + ',' +
+                               Math.round(rnd(92, 116)) + ')';
+        x.fillRect(bx + 2, by + 2, w / 4 - 4, hh - 4);
+        x.fillStyle = 'rgba(0,0,0,.18)';
+        x.fillRect(bx + 2, by + hh - 5, w / 4 - 4, 3);
+      }
+    }
+  });
+}
+
+function texScacchi() {
+  return mkTex(64, 64, function (x, w, h) {
+    x.fillStyle = '#c6c6bc'; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#2b2f2b';
+    x.fillRect(0, 0, w / 2, h / 2);
+    x.fillRect(w / 2, h / 2, w / 2, h / 2);
+  });
+}
+
+/* --------------------------------------------------------------------------
+   3. SCENA, CAMERE, SPADA
+   -------------------------------------------------------------------------- */
+
+var renderer, scene, head, camL, camR, camC, saber;
+var bladeParts = [], bladeCore;
+var hiltGroup, hiltMat, presaMat;
+var glEl  = document.getElementById('gl');
+var hudEl = document.getElementById('hud');
+var dbgEl = document.getElementById('dbg');
+var nosensEl = document.getElementById('nosens');
+var hudCtx = hudEl.getContext('2d');
+
+var EMIT_Y = 0.105;     // quota dell'emettitore sull'impugnatura (unita' locali)
+// Lunghezza naturale del manico: dal fondo del pomo (-0.116) alla cima
+// dell'emettitore (+0.105). Serve come riferimento per convertire in pixel.
+var HILT_LEN = 0.221;
+
+function initThree() {
+  renderer = new THREE.WebGLRenderer({ canvas: glEl, antialias: true, alpha: false });
+  renderer.setClearColor(0x000000, 1);
+  renderer.autoClear = false;
+  maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+  scene = new THREE.Scene();
+
+  /* La testa porta le due camere E la spada: cosi' la spada segue lo sguardo
+     come un overlay, ma resta un oggetto 3D vero, con la sua parallasse fra
+     occhio sinistro e destro. */
+  head = new THREE.Object3D();
+  scene.add(head);
+
+  camL = new THREE.PerspectiveCamera(100, 1, 0.01, 2000);
+  camR = new THREE.PerspectiveCamera(100, 1, 0.01, 2000);
+  camC = new THREE.PerspectiveCamera(100, 1, 0.01, 2000);
+  head.add(camL); head.add(camR); head.add(camC);
+
+  saber = buildSaber();
+  head.add(saber);
+  buildScia();
+}
+
+function buildSaber() {
+  var g = new THREE.Group();
+
+  /* metalness 0.40 e non 0.92: in PBR un metallo non ha diffusa, il suo colore
+     e' quello che RIFLETTE, e senza environment map non riflette niente - il
+     manico restava nero qualunque colore gli si desse (misurato: col bianco
+     puro arrivava a 27,41,23). A 0.40 il colore si legge (l'oro si scosta di
+     79 livelli invece di 34) e il nero di default cambia appena, da 23,36,19
+     a 30,45,28: sempre quasi nero. */
+  hiltMat = new THREE.MeshStandardMaterial({ color: 0x2c3036, metalness: 0.40, roughness: 0.45 });
+  presaMat = new THREE.MeshStandardMaterial({ color: 0x14161a, metalness: 0.4, roughness: 0.8 });
+  var anelli = new THREE.MeshStandardMaterial({ color: 0x8b8f96, metalness: 0.95, roughness: 0.22 });
+
+  /* Il manico sta in un gruppo suo perche' lightsaber_hilt_length_px lo allunga
+     lungo l'asse, e allungandolo si alza anche l'emettitore: la lama deve
+     attaccarsi li', non alla quota di prima. Gli anelli (emettitore e pomo)
+     restano metallici: sono il dettaglio chiaro che rende leggibile la forma,
+     e tingerli col colore del manico appiattirebbe tutto in una sagoma unica. */
+  hiltGroup = new THREE.Group();
+
+  var corpo = new THREE.Mesh(new THREE.CylinderGeometry(0.0195, 0.0215, 0.20, 18), hiltMat);
+  corpo.position.y = 0.0;
+  hiltGroup.add(corpo);
+
+  var impugn = new THREE.Mesh(new THREE.CylinderGeometry(0.0205, 0.0205, 0.075, 18), presaMat);
+  impugn.position.y = -0.035;
+  hiltGroup.add(impugn);
+
+  var emit = new THREE.Mesh(new THREE.CylinderGeometry(0.0155, 0.0215, 0.028, 18), anelli);
+  emit.position.y = EMIT_Y - 0.014;
+  hiltGroup.add(emit);
+
+  var pomo = new THREE.Mesh(new THREE.CylinderGeometry(0.0225, 0.019, 0.022, 18), anelli);
+  pomo.position.y = -0.105;
+  hiltGroup.add(pomo);
+
+  g.add(hiltGroup);
+
+  /* Lama: tre cilindri concentrici. Il nucleo quasi bianco, due aloni additivi
+     che non scrivono nello z-buffer - senza questo si vedrebbero i bordi dei
+     cilindri sovrapposti invece di un bagliore. */
+  bladeCore = cilindroLama(0.0092, 1.0, false, 0xffffff);
+  var alone1 = cilindroLama(0.0175, 0.55, true, 0x5be9ff);
+  var alone2 = cilindroLama(0.0290, 0.22, true, 0x5be9ff);
+  bladeParts = [bladeCore, alone1, alone2];
+  bladeParts.forEach(function (m) { g.add(m); });
+
+  return g;
+}
+
+function cilindroLama(r, opac, additivo, col) {
+  var mat = additivo
+    ? new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: opac,
+        blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
+    : new THREE.MeshBasicMaterial({ color: col, fog: false });
+  var m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 14, 1, false), mat);
+  return m;
+}
+
+/* --------------------------------------------------------------------------
+   SCIA DEI FENDENTI VELOCI (lightsaber_trail_*)
+   Chiesta dall'utente 2026-09-27: una scia brevissima dietro ai fendenti
+   rapidi, nessuna su quelli lenti, per rendere i colpi forti piu' belli e
+   invogliare a darli. La soglia di default (400 dps) e' la stessa che nel
+   gioco separa il COLPO PIENO dallo sfioramento: se c'e' la scia, il colpo
+   e' pieno.
+
+   Nastro di triangoli fra un terzo della lama e la punta, campionato a ogni
+   fotogramma e tenuto per lightsaber_trail_ms. Vive nel frame della TESTA
+   (come la spada): girare la testa non la stira, la disegna solo il gesto.
+   Ogni campione ricorda quanto era veloce la lama in quel momento: la scia
+   si accende solo dove il fendente era rapido, e sfuma con l'eta'. Fra due
+   campioni si interpola ruotando attorno all'elsa (non in linea retta): a 30
+   gradi per fotogramma la corda taglierebbe dentro l'arco.
+   In piu' l'alone della lama si gonfia per un attimo con la velocita'.
+   -------------------------------------------------------------------------- */
+var SCIA_MAX_CAMP = 24, SCIA_SUB = 4, SCIA_BASE = 0.35;
+var SCIA_SALTO_GRADI = 70;      /* piu' di cosi' in un fotogramma e' un buco nello stream */
+var SCIA_MAX_PUNTI = SCIA_MAX_CAMP * SCIA_SUB;
+var scia = null;
+
+var SCIA_FINESTRA_MS = 60;
+var gyroScia = [];
+function registraGyroScia(p) {
+  var t = performance.now();
+  gyroScia.push({ t: t, v: Math.sqrt(p.gx * p.gx + p.gz * p.gz) });
+  while (gyroScia.length && t - gyroScia[0].t > 300) gyroScia.shift();
+}
+function gyroLatSciaPicco(nowMs) {
+  var m = 0;
+  for (var i = gyroScia.length - 1; i >= 0; i--) {
+    if (nowMs - gyroScia[i].t > SCIA_FINESTRA_MS) break;
+    if (gyroScia[i].v > m) m = gyroScia[i].v;
+  }
+  return m;
+}
+
+function buildScia() {
+  SaberBLE.onPacket(registraGyroScia);
+  var geo = new THREE.BufferGeometry();
+  var pos = new Float32Array(SCIA_MAX_PUNTI * 2 * 3), col = new Float32Array(SCIA_MAX_PUNTI * 2 * 3);
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  var idx = [];
+  for (var i = 0; i < SCIA_MAX_PUNTI - 1; i++) {
+    var a = 2 * i, b = a + 1, c = a + 2, d = a + 3;
+    idx.push(a, b, c, b, d, c);
+  }
+  geo.setIndex(idx);
+  var mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  var mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  head.add(mesh);
+  scia = { mesh: mesh, geo: geo, pos: pos, col: col, camp: [], dirPrec: null, bagliore: 0 };
+}
+
+var vSciaA = new THREE.Vector3(), vSciaB = new THREE.Vector3(), vSciaP = new THREE.Vector3();
+var vSciaD = new THREE.Vector3(), cSciaLama = new THREE.Color(), cSciaTmp = new THREE.Color();
+var cSciaBianco = new THREE.Color(0xffffff);
+
+function aggiornaScia(nowMs, dt) {
+  if (!scia || !S.lama) return;
+  var c = S.cfg;
+  var on = c.lightsaber_trail_enabled === 1 && S.lamaExt >= 0.999;
+  if (!on) { scia.camp.length = 0; scia.dirPrec = null; scia.mesh.visible = false; bagliore(0); return; }
+
+  saber.updateMatrix();
+  var L = S.lama.L;
+  vSciaP.copy(saber.position);                                          /* perno: l'elsa */
+  vSciaA.set(0, S.lama.emit + L * SCIA_BASE, 0).applyMatrix4(saber.matrix);
+  vSciaB.set(0, S.lama.emit + L, 0).applyMatrix4(saber.matrix);
+  vSciaD.copy(vSciaB).sub(vSciaP).normalize();
+
+  /* Velocita' della lama: con la spada viva quella del GIROSCOPIO (laterale,
+     picco degli ultimi SCIA_FINESTRA_MS), lo stesso numero con cui il gioco
+     decide il colpo pieno. La differenza fra due fotogrammi non va: con due
+     fotogrammi a 2 ms uno dall'altro un fendente lento risulta velocissimo
+     (visto in prova). Senza spada (demo) resta quella, con dt limitato. */
+  var vel = 0, salto = false;
+  if (scia.dirPrec && dt > 0) {
+    var ang = Math.acos(Math.max(-1, Math.min(1, scia.dirPrec.dot(vSciaD)))) / DEG;
+    salto = ang > SCIA_SALTO_GRADI;
+    if (salto) vel = 0;
+    else if (SaberBLE.isLive()) vel = gyroLatSciaPicco(nowMs);
+    else vel = ang / Math.max(dt, 0.016);
+  }
+  scia.dirPrec = (scia.dirPrec || new THREE.Vector3()).copy(vSciaD);
+  if (salto) scia.camp.length = 0;
+
+  var vMin = c.lightsaber_trail_min_dps, vMax = Math.max(vMin + 1, c.lightsaber_trail_full_dps);
+  var k = Math.max(0, Math.min(1, (vel - vMin) / (vMax - vMin)));
+  if (vel > vMin) k = Math.max(k, 0.15);          /* appena sopra soglia si vede gia' */
+  bagliore(Math.max(k, scia.bagliore - dt * 5));
+
+  var vita = c.lightsaber_trail_ms;
+  scia.camp.push({ a: vSciaA.clone(), b: vSciaB.clone(), p: vSciaP.clone(), t: nowMs, k: k });
+  while (scia.camp.length && (nowMs - scia.camp[0].t > vita || scia.camp.length > SCIA_MAX_CAMP)) scia.camp.shift();
+
+  var n = scia.camp.length, acceso = false;
+  for (var i = 0; i < n; i++) if (scia.camp[i].k > 0) { acceso = true; break; }
+  if (n < 2 || !acceso) { scia.mesh.visible = false; return; }
+
+  cSciaLama.set(c.lightsaber_color);
+  var P = scia.pos, C = scia.col, m = 0;
+  for (i = 0; i < n - 1 && m < SCIA_MAX_PUNTI; i++) {
+    var s0 = scia.camp[i], s1 = scia.camp[i + 1];
+    var ultimo = i === n - 2;
+    for (var j = 0; j < SCIA_SUB + (ultimo ? 1 : 0) && m < SCIA_MAX_PUNTI; j++) {
+      var u = j / SCIA_SUB;
+      var kk = s0.k + (s1.k - s0.k) * u;
+      var eta = (nowMs - (s0.t + (s1.t - s0.t) * u)) / vita;
+      var w = kk * Math.pow(Math.max(0, 1 - eta), 1.6);
+      puntoArco(s0.p, s1.p, s0.a, s1.a, u, P, m * 6);
+      puntoArco(s0.p, s1.p, s0.b, s1.b, u, P, m * 6 + 3);
+      /* piu' veloce = piu' bianca e calda; la punta brilla, la base sfuma */
+      cSciaTmp.copy(cSciaLama).lerp(cSciaBianco, 0.25 + 0.55 * kk);
+      C[m * 6] = cSciaTmp.r * w * 0.12; C[m * 6 + 1] = cSciaTmp.g * w * 0.12; C[m * 6 + 2] = cSciaTmp.b * w * 0.12;
+      C[m * 6 + 3] = cSciaTmp.r * w;    C[m * 6 + 4] = cSciaTmp.g * w;    C[m * 6 + 5] = cSciaTmp.b * w;
+      m++;
+    }
+  }
+  scia.geo.attributes.position.needsUpdate = true;
+  scia.geo.attributes.color.needsUpdate = true;
+  scia.geo.setDrawRange(0, Math.max(0, m - 1) * 6);
+  scia.mesh.visible = m > 1;
+}
+
+/* Punto u fra x0 e x1 ruotando attorno al perno (interpolato anche lui). */
+var vArcP = new THREE.Vector3(), vArc0 = new THREE.Vector3(), vArc1 = new THREE.Vector3();
+function puntoArco(p0, p1, x0, x1, u, out, o) {
+  vArcP.copy(p0).lerp(p1, u);
+  vArc0.copy(x0).sub(p0); vArc1.copy(x1).sub(p1);
+  var l = vArc0.length() + (vArc1.length() - vArc0.length()) * u;
+  vArc0.lerp(vArc1, u);
+  if (vArc0.lengthSq() > 1e-12) vArc0.setLength(l);
+  out[o] = vArcP.x + vArc0.x; out[o + 1] = vArcP.y + vArc0.y; out[o + 2] = vArcP.z + vArc0.z;
+}
+
+/* Alone della lama gonfiato dalla velocita' (k 0..1). */
+function bagliore(k) {
+  if (!scia) return;
+  scia.bagliore = k;
+  var a1 = bladeParts[1], a2 = bladeParts[2];
+  a1.material.opacity = 0.55 + 0.35 * k;
+  a2.material.opacity = 0.22 + 0.30 * k;
+  a1.scale.x = a1.scale.z = 1 + 0.35 * k;
+  a2.scale.x = a2.scale.z = 1 + 0.9 * k;
+}
+
+
+/* DUE regolazioni diverse, tenute separate apposta.
+
+   vr_distance_px = PROFONDITA'. Quanto sono lontane fra loro le due camere nel
+   mondo 3D: e' la parallasse, cioe' il rilievo. A 0 le due viste sono identiche
+   e la scena e' piatta. Non sposta niente sullo schermo.
+
+   stereo_shift_px = ALLINEAMENTO. Sposta le due immagini sullo schermo, e basta.
+   NEGATIVO le avvicina, POSITIVO le allontana; 0 = ognuna al centro della sua
+   meta'. E' la regolazione che serve quando le lenti del cardboard non cadono
+   dove cadono i centri delle due meta' schermo e le due immagini non si
+   fondono. Serve un parametro a parte perche' avvicinare le immagini per farle
+   combaciare NON deve appiattire la scena, e viceversa.
+
+   Il valore utile e' fra -(larghezza/2) e qualche decina di pixel: a
+   -(larghezza/2) i due centri immagine coincidono esattamente sulla mezzeria
+   dello schermo. La separazione che ne risulta la stampa l'overlay di debug. */
+function applyCameras() {
+  var c = S.cfg; if (!c) return;
+  var stereo = c.stereo_mode === 1;
+  var vw = stereo ? S.W / 2 : S.W, vh = S.H || 1;
+  var ipd = IPD_NOM * (c.vr_distance_px / VRPX_NOM);
+
+  [camL, camR, camC].forEach(function (cam) {
+    cam.fov = c.fov_deg;
+    cam.aspect = vw / vh;
+    cam.updateProjectionMatrix();
+  });
+
+  camL.position.set(-ipd / 2, 0, 0);
+  camR.position.set(ipd / 2, 0, 0);
+  camC.position.set(0, 0, 0);
+
+  if (stereo && vw > 0 && c.stereo_shift_px !== 0) {
+    /* elements[8] e' il termine che inclina l'asse X della proiezione:
+       sommarlo di delta sposta l'immagine di -delta in coordinate NDC. */
+    var ndc = c.stereo_shift_px / vw;
+    camL.projectionMatrix.elements[8] += ndc;   /* positivo -> le allontana */
+    camR.projectionMatrix.elements[8] -= ndc;
+  }
+}
+
+/* Distanza fra i centri delle due immagini sullo schermo, in pixel: e' il
+   numero da confrontare con la distanza fra le lenti del proprio cardboard. */
+function separazioneOcchi() {
+  if (!S.cfg || S.cfg.stereo_mode !== 1) return 0;
+  return Math.round(S.W / 2 + S.cfg.stereo_shift_px);
+}
+
+/* lightsaber_scale scala TUTTO il modello; lightsaber_zoom sposta la spada
+   lungo la profondita' senza toccarne le dimensioni. La lunghezza della lama
+   e' data in pixel a schermo, quindi va riconvertita in metri ogni volta che
+   cambiano distanza o FOV: cosi' a video resta lunga quello che si e' chiesto
+   anche dopo aver mosso lo zoom. */
+function applySaber() {
+  var c = S.cfg; if (!c || !saber) return;
+
+  var d = BASE_DIST / c.lightsaber_zoom;
+  var viewH = 2 * d * Math.tan(c.fov_deg * DEG / 2);
+  var vw = (c.stereo_mode === 1 ? S.W / 2 : S.W);
+  var viewW = viewH * (vw / (S.H || 1));
+
+  saber.position.set(c.lightsaber_position_x * viewW,
+                     c.lightsaber_position_y * viewH,
+                     -d);
+  /* La posa fissa vale solo senza spada: con la spada viva e' loop() a
+     scrivere il quaternione, e sovrascriverlo qui (resize, ogni rilettura
+     della config) la farebbe scattare per un fotogramma. */
+  if (!SaberBLE.isLive()) saber.rotation.set(-0.12, 0, -0.20);   /* impugnata, leggermente inclinata */
+  saber.scale.setScalar(c.lightsaber_scale);
+
+  var mondoPerPx = viewH / (S.H || 1);
+
+  /* Manico: la lunghezza arriva in pixel come quella della lama, quindi si
+     riconverte in unita' di mondo e si scala SOLO lungo l'asse - il diametro
+     resta quello, se no un manico lungo diventerebbe anche grosso. */
+  var scalaManico = (c.lightsaber_hilt_length_px * mondoPerPx) / HILT_LEN;
+  hiltGroup.scale.y = scalaManico;
+  var quotaEmettitore = EMIT_Y * scalaManico;
+
+  var L = c.lightsaber_blade_length_px * mondoPerPx;
+  S.lama = { emit: quotaEmettitore, L: L };
+  impostaLama(S.lamaExt);
+
+  var col = new THREE.Color(c.lightsaber_color);
+  bladeParts[1].material.color.copy(col);
+  bladeParts[2].material.color.copy(col);
+  bladeCore.material.color.copy(col.clone().lerp(new THREE.Color(0xffffff), 0.78));
+
+  /* La presa e' lo stesso colore piu' scuro: 0.46 e' il rapporto che c'era fra
+     i due colori fissi di prima, cosi' col default l'aspetto non cambia. */
+  var colManico = new THREE.Color(c.lightsaber_hilt_color);
+  hiltMat.color.copy(colManico);
+  presaMat.color.copy(colManico.clone().multiplyScalar(0.46));
+}
+
+/* Quanto della lama e' fuori dall'elsa, 0..1. Fuori dal gioco vale sempre 1;
+   il gioco la tiene a 0 fino al roll di partenza e poi la fa uscire. La lama
+   cresce dall'emettitore verso la punta, non dal centro. */
+function impostaLama(ext) {
+  S.lamaExt = Math.max(0, Math.min(1, ext));
+  if (!S.lama) return;
+  var L = S.lama.L * S.lamaExt;
+  bladeParts.forEach(function (m) {
+    m.visible = S.lamaExt > 0.001;
+    m.scale.y = Math.max(1e-4, L);
+    m.position.y = S.lama.emit + L / 2;
+  });
+}
+
+/* Estremi della lama DISEGNATA nel mondo della scena (base all'emettitore,
+   punta), con `ext` della lunghezza. E' la lama che il giocatore vede, quindi
+   e' quella che deve toccare i nemici. */
+var vLamaBase = new THREE.Vector3(), vLamaPunta = new THREE.Vector3();
+function lamaSegmento(a, b, ext) {
+  if (!S.lama) return false;
+  saber.updateWorldMatrix(true, false);
+  var L = S.lama.L * (ext === undefined ? 1 : ext);
+  a.copy(vLamaBase.set(0, S.lama.emit, 0)).applyMatrix4(saber.matrixWorld);
+  b.copy(vLamaPunta.set(0, S.lama.emit + L, 0)).applyMatrix4(saber.matrixWorld);
+  return true;
+}
+
+/* Dove guarda la testa, in radianti: 0 = -Z, positivo verso destra. E' lo
+   stesso azimut con cui il gioco piazza i nemici (atan2(x, -z)). */
+var eulAzT = new THREE.Euler();
+function azimutTesta() {
+  eulAzT.setFromQuaternion(head.quaternion, 'YXZ');
+  return -eulAzT.y;
+}
+
+/* Inclinazione della testa in gradi: 0 = sguardo all'orizzonte, positivo in su. */
+function pitchTesta() {
+  eulAzT.setFromQuaternion(head.quaternion, 'YXZ');
+  return eulAzT.x / DEG;
+}
+
+/* --------------------------------------------------------------------------
+   4. SCENARI (0-7)
+   Geometria e palette generiche ispirate al genere: nessun asset, marchio o
+   personaggio di terzi.
+   -------------------------------------------------------------------------- */
+
+var Y0 = -1.6;    /* il pavimento sta 1.6 m sotto gli occhi */
+
+function disposeTree(o) {
+  o.traverse(function (n) {
+    if (n.geometry) n.geometry.dispose();
+    var mats = n.material ? (Array.isArray(n.material) ? n.material : [n.material]) : [];
+    mats.forEach(function (m) {
+      ['map', 'alphaMap', 'emissiveMap'].forEach(function (k) { if (m[k]) m[k].dispose(); });
+      m.dispose();
+    });
+  });
+}
+
+function buildScenario(n) {
+  if (S.scn) { scene.remove(S.scn.group); disposeTree(S.scn.group); S.scn = null; }
+  scene.fog = null;
+  scene.background = new THREE.Color(0x000000);
+  var fn = [scn0, scn1, scn2, scn3, scn4, scn5, scn6, scn7][n] || scn0;
+  S.scn = fn();
+  scene.add(S.scn.group);
+}
+
+function pianoOrizz(w, l, mat, y) {
+  var m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), mat);
+  m.rotation.x = -Math.PI / 2; m.position.y = y;
+  return m;
+}
+function muro(w, h, mat, x, y, z, ry) {
+  var m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  m.position.set(x, y, z); m.rotation.y = ry;
+  return m;
+}
+function cielo(stops) {
+  return new THREE.Mesh(new THREE.SphereGeometry(700, 32, 18),
+    new THREE.MeshBasicMaterial({ map: texGradiente(stops), side: THREE.BackSide,
+                                  depthWrite: false, fog: false }));
+}
+
+/* --- 0: prato verde -------------------------------------------------------- */
+function scn0() {
+  var g = new THREE.Group();
+  scene.background = null;
+  g.add(cielo(['#0a3f8c', '#3f9ede', '#c9e9f8']));
+
+  var terra = pianoOrizz(1400, 1400, new THREE.MeshLambertMaterial({ map: texErba() }), Y0);
+  g.add(terra);
+
+  var sole = new THREE.Mesh(new THREE.SphereGeometry(16, 20, 12),
+    new THREE.MeshBasicMaterial({ color: 0xfff8d4, fog: false }));
+  sole.position.set(-170, 130, -360);
+  g.add(sole);
+
+  var alone = new THREE.Mesh(new THREE.SphereGeometry(34, 20, 12),
+    new THREE.MeshBasicMaterial({ color: 0xfff0a8, transparent: true, opacity: 0.22,
+                                  blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  alone.position.copy(sole.position);
+  g.add(alone);
+
+  var dir = new THREE.DirectionalLight(0xfff2d6, 0.95);
+  dir.position.set(-1.7, 1.3, -3.6);
+  g.add(dir);
+  g.add(new THREE.HemisphereLight(0xbfe4f7, 0x3f6b2a, 0.72));
+  return { group: g };
+}
+
+/* --- 1: stanza chiusa ------------------------------------------------------ */
+function scn1() {
+  var g = new THREE.Group();
+  scene.background = new THREE.Color(0xdcdcd8);
+
+  var mMuro = new THREE.MeshLambertMaterial({ color: 0xf3f2ee, side: THREE.BackSide });
+  var mPav  = new THREE.MeshLambertMaterial({ color: 0x83838a, side: THREE.BackSide, map: texRumore('#83838a', '#9b9ba2', '#65656b', 1800, 6) });
+  var mSof  = new THREE.MeshLambertMaterial({ color: 0x9d9da2, side: THREE.BackSide });
+
+  /* ordine dei materiali di BoxGeometry: +x, -x, +y, -y, +z, -z */
+  var box = new THREE.Mesh(new THREE.BoxGeometry(9, 3.2, 9),
+                           [mMuro, mMuro, mSof, mPav, mMuro, mMuro]);
+  box.position.y = Y0 + 1.6;
+  g.add(box);
+
+  /* Una porta e una finestra: con quattro pareti identiche girandosi sembra
+     di non essersi mossi. */
+  var porta = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 2.05),
+    new THREE.MeshLambertMaterial({ color: 0x4a423a }));
+  porta.position.set(0, Y0 + 1.02, -4.47);
+  g.add(porta);
+
+  var fin = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.1),
+    new THREE.MeshBasicMaterial({ color: 0xdff2ff }));
+  fin.position.set(4.47, Y0 + 1.7, 0); fin.rotation.y = -Math.PI / 2;
+  g.add(fin);
+
+  g.add(new THREE.AmbientLight(0xffffff, 0.55));
+  var pl = new THREE.PointLight(0xfff4e4, 0.72, 22);
+  pl.position.set(0, Y0 + 3.0, 0);
+  g.add(pl);
+  return { group: g };
+}
+
+/* --- 2: spazio ------------------------------------------------------------- */
+function scn2() {
+  var g = new THREE.Group();
+  scene.background = new THREE.Color(0x000004);
+
+  var N = 2400;
+  var pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
+  var fase = new Float32Array(N), luce = new Float32Array(N), tint = new Float32Array(N * 3);
+
+  for (var i = 0; i < N; i++) {
+    var u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u);
+    pos[i * 3]     = Math.cos(th) * s * 500;
+    pos[i * 3 + 1] = u * 500;
+    pos[i * 3 + 2] = Math.sin(th) * s * 500;
+    var caldo = Math.random();
+    tint[i * 3]     = 0.82 + caldo * 0.18;
+    tint[i * 3 + 1] = 0.88 + Math.random() * 0.12;
+    tint[i * 3 + 2] = 1.0 - caldo * 0.22;
+    luce[i] = rnd(0.28, 1.0);
+    fase[i] = Math.random() * 6.283;
+  }
+
+  var geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  var pts = new THREE.Points(geo, new THREE.PointsMaterial({
+    size: 2.3, sizeAttenuation: false, vertexColors: true, fog: false
+  }));
+  g.add(pts);
+
+  return {
+    group: g,
+    update: function (t) {
+      var a = geo.attributes.color.array;
+      for (var i = 0; i < N; i++) {
+        var l = luce[i] * (0.60 + 0.40 * Math.sin(t * 2.3 + fase[i]));
+        a[i * 3]     = l * tint[i * 3];
+        a[i * 3 + 1] = l * tint[i * 3 + 1];
+        a[i * 3 + 2] = l * tint[i * 3 + 2];
+      }
+      geo.attributes.color.needsUpdate = true;
+    }
+  };
+}
+
+/* --- 3: corridoio retro-FPS, palette rossa -------------------------------- */
+function scn3() {
+  var g = new THREE.Group();
+  scene.background = new THREE.Color(0x150705);
+  scene.fog = new THREE.FogExp2(0x160604, 0.020);
+
+  var W = 6.4, H = 4.4, L = 80;
+  var mMuro = new THREE.MeshLambertMaterial({ map: texRuggine() });
+  mMuro.map.repeat.set(L / 3, H / 3);
+  var mPav = new THREE.MeshLambertMaterial({ map: texMetalloScuro() });
+  mPav.map.repeat.set(W / 2, L / 2);
+  var mSof = new THREE.MeshLambertMaterial({ color: 0x241410 });
+  var mFondo = new THREE.MeshLambertMaterial({ map: texRuggine(), color: 0x7a5038 });
+  mFondo.map.repeat.set(W / 3, H / 3);
+
+  g.add(muro(L, H, mMuro, -W / 2, Y0 + H / 2, 0, Math.PI / 2));
+  g.add(muro(L, H, mMuro, W / 2, Y0 + H / 2, 0, -Math.PI / 2));
+  g.add(pianoOrizz(W, L, mPav, Y0));
+  var sof = pianoOrizz(W, L, mSof, Y0 + H); sof.rotation.x = Math.PI / 2;
+  g.add(sof);
+  g.add(muro(W, H, mFondo, 0, Y0 + H / 2, -L / 2, 0));
+  g.add(muro(W, H, mFondo, 0, Y0 + H / 2, L / 2, Math.PI));
+
+  /* pilastri: danno il ritmo del corridoio e rendono evidente la rotazione */
+  var mPil = new THREE.MeshLambertMaterial({ map: texMetalloScuro(), color: 0x8a7060 });
+  for (var z = -L / 2 + 5; z < L / 2; z += 7.5) {
+    [-W / 2 + 0.26, W / 2 - 0.26].forEach(function (x) {
+      var p = new THREE.Mesh(new THREE.BoxGeometry(0.5, H, 0.5), mPil);
+      p.position.set(x, Y0 + H / 2, z);
+      g.add(p);
+    });
+  }
+
+  var luci = [];
+  for (var zz = -30; zz <= 30; zz += 10) {
+    var pl = new THREE.PointLight(0xff6a2a, 1.9, 24);
+    pl.position.set(0, Y0 + H - 0.7, zz);
+    g.add(pl); luci.push(pl);
+    var lamp = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.08, 0.3),
+      new THREE.MeshBasicMaterial({ color: 0xff7a34, fog: false }));
+    lamp.position.copy(pl.position);
+    g.add(lamp);
+  }
+  g.add(new THREE.AmbientLight(0x6e2612, 1.0));
+
+  return {
+    group: g,
+    update: function (t) {
+      for (var i = 0; i < luci.length; i++) {
+        luci[i].intensity = 1.0 + 0.28 * Math.sin(t * 7.3 + i * 1.9) * Math.sin(t * 2.1 + i);
+      }
+    }
+  };
+}
+
+/* --- 4: bunker retro-FPS, mattoni e neon ---------------------------------- */
+function scn4() {
+  var g = new THREE.Group();
+  scene.background = new THREE.Color(0x151a18);
+  scene.fog = new THREE.FogExp2(0x141a18, 0.016);
+
+  var W = 11, H = 4.6, L = 60;
+  var mMuro = new THREE.MeshLambertMaterial({ map: texMattoni() });
+  mMuro.map.repeat.set(L / 2.4, H / 2.4);
+  var mPav = new THREE.MeshLambertMaterial({ map: texScacchi() });
+  mPav.map.repeat.set(W / 1.6, L / 1.6);
+  var mSof = new THREE.MeshLambertMaterial({ map: texCemento() });
+  mSof.map.repeat.set(W / 3, L / 3);
+  var mFondo = new THREE.MeshLambertMaterial({ map: texMattoni(), color: 0xbfd0bb });
+  mFondo.map.repeat.set(W / 2.4, H / 2.4);
+
+  g.add(muro(L, H, mMuro, -W / 2, Y0 + H / 2, 0, Math.PI / 2));
+  g.add(muro(L, H, mMuro, W / 2, Y0 + H / 2, 0, -Math.PI / 2));
+  g.add(pianoOrizz(W, L, mPav, Y0));
+  var sof = pianoOrizz(W, L, mSof, Y0 + H); sof.rotation.x = Math.PI / 2;
+  g.add(sof);
+  g.add(muro(W, H, mFondo, 0, Y0 + H / 2, -L / 2, 0));
+  g.add(muro(W, H, mFondo, 0, Y0 + H / 2, L / 2, Math.PI));
+
+  var mNeon = new THREE.MeshBasicMaterial({ color: 0xe8f6ff, fog: false });
+  for (var z = -24; z <= 24; z += 8) {
+    var tubo = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.09, 0.16), mNeon);
+    tubo.position.set(0, Y0 + H - 0.14, z);
+    g.add(tubo);
+    var pl = new THREE.PointLight(0xcfe4ff, 1.15, 22);
+    pl.position.set(0, Y0 + H - 0.5, z);
+    g.add(pl);
+  }
+  g.add(new THREE.AmbientLight(0x6b7a80, 0.75));
+  return { group: g };
+}
+
+/* --- 5: hangar sci-fi ------------------------------------------------------ */
+function scn5() {
+  var g = new THREE.Group();
+  scene.background = new THREE.Color(0x05070d);
+
+  /* campo stellare visibile dalla grande apertura */
+  var N = 1400, pos = new Float32Array(N * 3);
+  for (var i = 0; i < N; i++) {
+    var u = Math.random() * 2 - 1, th = Math.random() * 6.283, s = Math.sqrt(1 - u * u);
+    pos[i * 3] = Math.cos(th) * s * 620; pos[i * 3 + 1] = Math.abs(u) * 620; pos[i * 3 + 2] = Math.sin(th) * s * 620;
+  }
+  var geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xdfe8ff, size: 2, sizeAttenuation: false, fog: false })));
+
+  var neb = new THREE.Mesh(new THREE.SphereGeometry(600, 24, 14),
+    new THREE.MeshBasicMaterial({ map: texGradiente(['#0a1030', '#2a2060', '#123048', '#05070d']),
+      side: THREE.BackSide, transparent: true, opacity: 0.55, depthWrite: false, fog: false }));
+  g.add(neb);
+
+  var W = 64, H = 13, L = 64;
+  var mPan = new THREE.MeshStandardMaterial({ map: texPannelli(), metalness: 0.55, roughness: 0.55 });
+  mPan.map.repeat.set(10, 10);
+  var mMuro = new THREE.MeshStandardMaterial({ map: texPannelli(), color: 0xb9c2ca, metalness: 0.5, roughness: 0.6 });
+  mMuro.map.repeat.set(12, 3);
+
+  g.add(pianoOrizz(W, L, mPan, Y0));
+  var sof = pianoOrizz(W, L, new THREE.MeshStandardMaterial({ color: 0x69727b, metalness: 0.6, roughness: 0.5 }), Y0 + H);
+  sof.rotation.x = Math.PI / 2;
+  g.add(sof);
+
+  g.add(muro(W, H, mMuro, 0, Y0 + H / 2, -L / 2, 0));
+  g.add(muro(L, H, mMuro, -W / 2, Y0 + H / 2, 0, Math.PI / 2));
+  g.add(muro(L, H, mMuro, W / 2, Y0 + H / 2, 0, -Math.PI / 2));
+
+  /* il quarto lato e' l'apertura: restano solo i due pilastroni e l'architrave */
+  var mStr = new THREE.MeshStandardMaterial({ color: 0x8e979f, metalness: 0.7, roughness: 0.4 });
+  [-W / 2 + 4, W / 2 - 4].forEach(function (x) {
+    var p = new THREE.Mesh(new THREE.BoxGeometry(8, H, 1.2), mStr);
+    p.position.set(x, Y0 + H / 2, L / 2);
+    g.add(p);
+  });
+  var arch = new THREE.Mesh(new THREE.BoxGeometry(W, 2.4, 1.2), mStr);
+  arch.position.set(0, Y0 + H - 1.2, L / 2);
+  g.add(arch);
+
+  /* travature del soffitto */
+  for (var z = -L / 2 + 6; z < L / 2; z += 9) {
+    var tr = new THREE.Mesh(new THREE.BoxGeometry(W, 0.55, 0.55), mStr);
+    tr.position.set(0, Y0 + H - 0.6, z);
+    g.add(tr);
+  }
+
+  var luci = [];
+  [[-14, -14], [14, -14], [-14, 12], [14, 12]].forEach(function (p) {
+    var pl = new THREE.PointLight(0x9fd8ff, 1.0, 46);
+    pl.position.set(p[0], Y0 + H - 2, p[1]);
+    g.add(pl); luci.push(pl);
+    var box = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.2, 2.2),
+      new THREE.MeshBasicMaterial({ color: 0xe6f4ff, fog: false }));
+    box.position.copy(pl.position); box.position.y += 1.4;
+    g.add(box);
+  });
+  g.add(new THREE.AmbientLight(0x98aec4, 0.7));
+  g.add(new THREE.DirectionalLight(0xffffff, 0.4));
+  return { group: g };
+}
+
+/* --- 6: buio e tetro ------------------------------------------------------- */
+/* Rifatto il 2026-10-01: era troppo buio (nebbia nera a densita' 0.20, oltre
+   4-5 m spariva tutto, nemici compresi). Ora si vede fino a 10-12 m, ma
+   resta spettrale: nebbia fredda, luna fioca, nebbia bassa che si muove sul
+   pavimento, alberi morti e lapidi storte, cenere che fluttua, una fiammella
+   calda e una lampada fredda che ogni tanto muore, occhi che si accendono a
+   coppie nella nebbia. Gli occhi sono giallo-verdi e non rossi: rosso e' il
+   colore dei nemici che caricano. Niente ombre, poche luci: e' per il
+   telefono. */
+function scn6() {
+  var g = new THREE.Group();
+  var NEBBIA = 0x0a1114;
+  scene.background = new THREE.Color(NEBBIA);
+  scene.fog = new THREE.FogExp2(NEBBIA, 0.08);
+
+  /* pavimento di pietra muschiosa */
+  g.add(pianoOrizz(160, 160, new THREE.MeshLambertMaterial({
+    map: texRumore('#101516', '#222b2a', '#050607', 3200, 40) }), Y0));
+
+  /* luce: luna fredda e fioca dall'alto, cielo freddo e terra scura */
+  g.add(new THREE.HemisphereLight(0x46627a, 0x080605, 0.45));
+  g.add(new THREE.AmbientLight(0x1a2230, 0.6));
+  var luna = new THREE.DirectionalLight(0x8fb0d0, 0.35);
+  luna.position.set(-3, 10, 4);
+  g.add(luna);
+
+  /* alberi morti: tronco e rami storti */
+  var mLegno = new THREE.MeshLambertMaterial({ color: 0x2c2b2e });
+  for (var i = 0; i < 10; i++) {
+    var a = (i / 10) * 6.283 + rnd(-0.25, 0.25), r = rnd(5.5, 14);
+    var alt = rnd(2.6, 4.6);
+    var albero = new THREE.Group();
+    var tronco = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.2, alt, 6), mLegno);
+    tronco.position.y = alt / 2;
+    albero.add(tronco);
+    for (var k = 0; k < 4; k++) {
+      var lr = rnd(0.7, 1.6);
+      var ramo = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.06, lr, 5), mLegno);
+      ramo.position.set(0, alt * rnd(0.5, 0.9), 0);
+      ramo.rotation.set(rnd(-1.1, 1.1), rnd(0, 6.283), rnd(0.5, 1.2) * (Math.random() < 0.5 ? -1 : 1));
+      ramo.translateY(lr / 2);
+      albero.add(ramo);
+    }
+    albero.position.set(Math.cos(a) * r, Y0, Math.sin(a) * r);
+    albero.rotation.set(rnd(-0.12, 0.12), rnd(0, 6.283), rnd(-0.12, 0.12));
+    g.add(albero);
+  }
+
+  /* lapidi e croci storte */
+  var mPietra = new THREE.MeshLambertMaterial({ color: 0x3b4045 });
+  for (var j = 0; j < 16; j++) {
+    var b = rnd(0, 6.283), d = rnd(3.6, 11);
+    var lap;
+    if (Math.random() < 0.3) {
+      lap = new THREE.Group();
+      var v = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.0, 0.1), mPietra); v.position.y = 0.5; lap.add(v);
+      var o = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.1), mPietra); o.position.y = 0.72; lap.add(o);
+    } else {
+      var hl = rnd(0.6, 1.1);
+      lap = new THREE.Mesh(new THREE.BoxGeometry(rnd(0.45, 0.7), hl, 0.14), mPietra);
+      lap.geometry.translate(0, hl / 2, 0);
+    }
+    lap.position.set(Math.cos(b) * d, Y0, Math.sin(b) * d);
+    lap.rotation.set(rnd(-0.25, 0.25), rnd(0, 6.283), rnd(-0.2, 0.2));
+    g.add(lap);
+  }
+
+  /* nebbia bassa: piani semitrasparenti a filo del pavimento, che girano piano */
+  var texFoschia = mkTex(256, 256, function (x, w, h) {
+    x.clearRect(0, 0, w, h);
+    for (var q = 0; q < 26; q++) {
+      var cx = rnd(0, w), cy = rnd(0, h), rr = rnd(25, 80);
+      var gr = x.createRadialGradient(cx, cy, 0, cx, cy, rr);
+      gr.addColorStop(0, 'rgba(200,220,225,0.55)');
+      gr.addColorStop(1, 'rgba(200,220,225,0)');
+      x.fillStyle = gr; x.fillRect(cx - rr, cy - rr, rr * 2, rr * 2);
+    }
+  }, 2, 2);
+  var foschie = [];
+  for (var f = 0; f < 4; f++) {
+    var fp = pianoOrizz(34, 34, new THREE.MeshBasicMaterial({ map: texFoschia, color: 0x9fb6bd, transparent: true,
+      opacity: 0.11, depthWrite: false }), Y0 + 0.12 + f * 0.16);
+    fp.rotation.z = rnd(0, 6.283);
+    foschie.push({ m: fp, v: rnd(0.008, 0.02) * (f % 2 ? 1 : -1) });
+    g.add(fp);
+  }
+
+  /* cenere che fluttua */
+  var N = 260, pos = new Float32Array(N * 3);
+  for (var p = 0; p < N; p++) {
+    pos[p * 3] = rnd(-12, 12); pos[p * 3 + 1] = Y0 + rnd(0, 4); pos[p * 3 + 2] = rnd(-12, 12);
+  }
+  var geoCenere = new THREE.BufferGeometry();
+  geoCenere.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  var cenere = new THREE.Points(geoCenere, new THREE.PointsMaterial({ color: 0xa9b8be, size: 0.035,
+    transparent: true, opacity: 0.55, depthWrite: false }));
+  g.add(cenere);
+
+  /* una fiammella calda che trema, con la sua candela */
+  var fiamma = new THREE.PointLight(0xff8a40, 1.2, 12);
+  fiamma.position.set(2.2, Y0 + 1.1, -2.6);
+  g.add(fiamma);
+  var candela = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.3, 8), new THREE.MeshLambertMaterial({ color: 0xc8b89a }));
+  candela.position.set(2.2, Y0 + 0.85, -2.6); g.add(candela);
+  var lingua = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffb050 }));
+  lingua.position.set(2.2, Y0 + 1.05, -2.6); g.add(lingua);
+  var pilastro = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.7, 0.4), mPietra);
+  pilastro.position.set(2.2, Y0 + 0.35, -2.6); g.add(pilastro);
+
+  /* una lampada fredda su un palo, che ogni tanto muore e riprende a stento */
+  var lampada = new THREE.PointLight(0x7fd0ff, 0.9, 14);
+  lampada.position.set(-4.2, Y0 + 2.6, 3.2);
+  g.add(lampada);
+  var palo = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 2.6, 6), mLegno);
+  palo.position.set(-4.2, Y0 + 1.3, 3.2); g.add(palo);
+  var vetro = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0xbfeaff }));
+  vetro.position.copy(lampada.position); g.add(vetro);
+  var lamp = { prossimo: 3, fineBuio: 0 };
+
+  /* occhi nella nebbia: coppie che si accendono, guardano, si spengono */
+  var mOcchio = new THREE.MeshBasicMaterial({ color: 0xd8ff6a, transparent: true, opacity: 0, fog: false });
+  var occhi = [];
+  for (var e = 0; e < 7; e++) {
+    var ca = rnd(0, 6.283), cr = rnd(10, 16), ch = Y0 + rnd(1.1, 1.9);
+    var coppia = new THREE.Group();
+    var mat = mOcchio.clone();
+    for (var s = -1; s <= 1; s += 2) {
+      var oc = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 5), mat);
+      oc.position.x = s * 0.09; coppia.add(oc);
+    }
+    coppia.position.set(Math.cos(ca) * cr, ch, Math.sin(ca) * cr);
+    coppia.lookAt(0, ch, 0);
+    occhi.push({ g: coppia, mat: mat, da: rnd(2, 14), durata: rnd(1.5, 4) });
+    g.add(coppia);
+  }
+
+  return {
+    group: g,
+    update: function (t) {
+      /* tremolio irregolare: due seni non commensurabili, cosi' non si sente
+         il ciclo */
+      var tr = 0.30 * Math.sin(t * 9.1) * Math.sin(t * 3.7 + 1.2);
+      fiamma.intensity = 1.05 + tr;
+      lingua.scale.setScalar(1 + tr * 0.8);
+
+      /* lampada: accesa, poi ogni 4-12 s un guasto di 0.3-1.5 s a scatti */
+      if (t > lamp.prossimo) { lamp.fineBuio = t + rnd(0.3, 1.5); lamp.prossimo = lamp.fineBuio + rnd(4, 12); }
+      var guasta = t < lamp.fineBuio;
+      var on = guasta ? (Math.sin(t * 47) > 0.6 ? 0.5 : 0) : 0.9 + 0.08 * Math.sin(t * 31);
+      lampada.intensity = on;
+      vetro.material.color.setHex(on > 0.3 ? 0xbfeaff : 0x1b2a33);
+
+      for (var i = 0; i < foschie.length; i++) foschie[i].m.rotation.z += foschie[i].v * 0.016;
+
+      var a = cenere.geometry.attributes.position;
+      for (var k = 0; k < a.count; k++) {
+        var y = a.getY(k) - 0.0025;
+        if (y < Y0) y = Y0 + 4;
+        a.setY(k, y);
+        a.setX(k, a.getX(k) + Math.sin(t * 0.4 + k) * 0.0015);
+      }
+      a.needsUpdate = true;
+
+      /* occhi: comparsa e scomparsa lente, poi lunghe pause altrove */
+      for (var o = 0; o < occhi.length; o++) {
+        var oc = occhi[o], rel = t - oc.da;
+        if (rel < 0) { oc.mat.opacity = 0; continue; }
+        if (rel > oc.durata) {
+          oc.da = t + rnd(4, 16); oc.durata = rnd(1.5, 4);
+          var na = rnd(0, 6.283), nr = rnd(10, 16);
+          oc.g.position.set(Math.cos(na) * nr, oc.g.position.y, Math.sin(na) * nr);
+          oc.g.lookAt(0, oc.g.position.y, 0);
+          oc.mat.opacity = 0; continue;
+        }
+        var x = rel / oc.durata;
+        /* si accendono, restano, e a meta' sbattono le palpebre */
+        var lum = Math.min(1, x * 5, (1 - x) * 5);
+        if (Math.abs(x - 0.55) < 0.03) lum = 0;
+        oc.mat.opacity = 0.85 * lum;
+      }
+    }
+  };
+}
+
+/* --- 7: fantasy ------------------------------------------------------------ */
+function scn7() {
+  var g = new THREE.Group();
+  scene.background = null;
+  g.add(cielo(['#141c4a', '#4a3a72', '#c9603a', '#f2c47a']));
+
+  /* terreno irregolare: uno spostamento verticale a onde lunghe sui vertici */
+  var geo = new THREE.PlaneGeometry(400, 400, 70, 70);
+  var p = geo.attributes.position;
+  for (var i = 0; i < p.count; i++) {
+    var x = p.getX(i), y = p.getY(i);
+    p.setZ(i, Math.sin(x * 0.09) * 0.55 + Math.cos(y * 0.07) * 0.45 + Math.sin((x + y) * 0.21) * 0.18);
+  }
+  geo.computeVertexNormals();
+  var terra = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: texRumore('#4a6b34', '#6e8f45', '#2e4620', 3600, 90) }));
+  terra.rotation.x = -Math.PI / 2; terra.position.y = Y0;
+  g.add(terra);
+
+  var mRoccia = new THREE.MeshLambertMaterial({ color: 0x6b6459, flatShading: true });
+  var mTronco = new THREE.MeshLambertMaterial({ color: 0x4a3526 });
+  var mChioma = new THREE.MeshLambertMaterial({ color: 0x2f4a24, flatShading: true });
+
+  for (var k = 0; k < 22; k++) {
+    var a = Math.random() * 6.283, r = rnd(6, 34);
+    var rr = rnd(0.35, 1.3);
+    var rock = new THREE.Mesh(new THREE.IcosahedronGeometry(rr, 0), mRoccia);
+    rock.position.set(Math.cos(a) * r, Y0 + rr * 0.55, Math.sin(a) * r);
+    rock.rotation.set(rnd(0, 3), rnd(0, 3), rnd(0, 3));
+    g.add(rock);
+  }
+
+  for (var j = 0; j < 14; j++) {
+    var aa = Math.random() * 6.283, rrr = rnd(9, 40), alt = rnd(2.6, 5.2);
+    var tronco = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.26, alt, 7), mTronco);
+    tronco.position.set(Math.cos(aa) * rrr, Y0 + alt / 2, Math.sin(aa) * rrr);
+    g.add(tronco);
+    for (var c = 0; c < 2; c++) {
+      var cono = new THREE.Mesh(new THREE.ConeGeometry(1.5 - c * 0.45, 2.1, 7), mChioma);
+      cono.position.set(tronco.position.x, Y0 + alt * 0.75 + c * 1.1, tronco.position.z);
+      g.add(cono);
+    }
+  }
+
+  var torce = [];
+  for (var m = 0; m < 5; m++) {
+    var ang = (m / 5) * 6.283 + 0.4, rad = 5.5;
+    var palo = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.7, 6), mTronco);
+    palo.position.set(Math.cos(ang) * rad, Y0 + 0.85, Math.sin(ang) * rad);
+    g.add(palo);
+    var fuoco = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffb246, fog: false }));
+    fuoco.position.set(palo.position.x, Y0 + 1.8, palo.position.z);
+    g.add(fuoco);
+    var pl = new THREE.PointLight(0xffa040, 0.9, 11);
+    pl.position.copy(fuoco.position);
+    g.add(pl);
+    torce.push({ pl: pl, mesh: fuoco, f: Math.random() * 6.283 });
+  }
+
+  g.add(new THREE.HemisphereLight(0xffd3a0, 0x2c3a1e, 0.62));
+  var dir = new THREE.DirectionalLight(0xffc48a, 0.55);
+  dir.position.set(3, 1.1, -4);
+  g.add(dir);
+
+  return {
+    group: g,
+    update: function (t) {
+      torce.forEach(function (x) {
+        var v = 0.75 + 0.30 * Math.sin(t * 8.3 + x.f) * Math.sin(t * 3.1 + x.f * 2);
+        x.pl.intensity = v;
+        x.mesh.scale.setScalar(0.85 + v * 0.25);
+      });
+    }
+  };
+}
+
+/* --------------------------------------------------------------------------
+   5. ORIENTAMENTO DAL TELEFONO
+   Scomposizione ZXY della specifica W3C, poi -90 gradi attorno a X per
+   passare dal riferimento del dispositivo a quello della camera (che guarda
+   lungo -Z), infine la rotazione dello schermo.
+   -------------------------------------------------------------------------- */
+
+var zee = new THREE.Vector3(0, 0, 1);
+var eul = new THREE.Euler();
+var qTmp = new THREE.Quaternion();
+var qMeno90 = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2);
+
+function quatDaOrientamento(q, a, b, g, o) {
+  eul.set(b, a, -g, 'YXZ');
+  q.setFromEuler(eul);
+  q.multiply(qMeno90);
+  q.multiply(qTmp.setFromAxisAngle(zee, -o));
+}
+
+/* Su Chrome Android arrivano ENTRAMBI gli eventi e il loro alpha ha zero
+   diverso (bussola contro riferimento arbitrario d'avvio): se si ascoltano
+   tutti e due si sovrascrivono a vicenda e la vista sbatte avanti e indietro.
+   Se esiste l'assoluto comanda lui, e il relativo viene ignorato da li' in poi. */
+function onOri(e, assoluto) {
+  if (S.sess) sessScrivi('ori', { a: e.alpha, b: e.beta, g: e.gamma, abs: assoluto ? 1 : 0 });
+  if (e.alpha === null && e.beta === null && e.gamma === null) return;
+  if (S.oriAbs && !assoluto) return;
+  if (assoluto) S.oriAbs = true;
+  S.ori.a = e.alpha || 0;
+  S.ori.b = e.beta || 0;
+  S.ori.g = e.gamma || 0;
+  S.headOK = true;
+}
+
+/* Le due funzioni sono NOMINATE apposta: attivaSensori() viene chiamata sia
+   prima sia dopo il permesso iOS (che si concede in modo asincrono), e con lo
+   stesso riferimento addEventListener non registra due volte. */
+function onOriAss(e) { onOri(e, true); }
+function onOriRel(e) { onOri(e, false); }
+
+function attivaSensori() {
+  window.addEventListener('deviceorientationabsolute', onOriAss);
+  window.addEventListener('deviceorientation', onOriRel);
+}
+
+function updateHead(t) {
+  var c = S.cfg;
+  if (c.auto_360 === 1) {
+    eul.set(0, (t * AUTO360_V) % 6.283185, 0, 'YXZ');
+    head.quaternion.setFromEuler(eul);
+  } else if (c.auto_rotate_demo === 1) {
+    eul.set(Math.sin(t * 0.37) * 0.26, Math.sin(t * 0.23) * 1.05, Math.sin(t * 0.17) * 0.08, 'YXZ');
+    head.quaternion.setFromEuler(eul);
+  } else if (!S.headOK) {
+    /* Nessun evento ancora arrivato. Lasciare alpha=beta=gamma=0 vorrebbe
+       dire "telefono steso sul tavolo", cioe' vista puntata al PAVIMENTO: da
+       fermi si vede solo il prato e sembra che non ci sia nessuna scena.
+       Finche' i sensori tacciono si guarda l'orizzonte. */
+    head.quaternion.identity();
+  } else {
+    quatDaOrientamento(head.quaternion, S.ori.a * DEG, S.ori.b * DEG, S.ori.g * DEG, S.scrAngle * DEG);
+    if (c.invert_pitch === 1) {
+      /* Negare beta PRIMA della correzione W3C non inverte il beccheggio: in
+         landscape l'asse X del dispositivo e' quasi verticale sullo schermo,
+         quindi quel segno finisce sull'IMBARDATA (misurato: elevazione
+         identica, azimut ruotato di 120 gradi). L'asse verticale si inverte
+         sull'assetto GIA' fatto: in ordine YXZ la componente X e' esattamente
+         l'elevazione della vista, imbardata e rollio restano dove sono. */
+      eul.setFromQuaternion(head.quaternion, 'YXZ');
+      eul.x = -eul.x;
+      head.quaternion.setFromEuler(eul);
+    }
+  }
+}
+
+/* --------------------------------------------------------------------------
+   6. RENDER: stereo con scissor, distorsione a barile opzionale
+   -------------------------------------------------------------------------- */
+
+var rt = null, quadScene = null, quadCam = null, quadMat = null;
+
+function initBarile() {
+  quadScene = new THREE.Scene();
+  quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  quadMat = new THREE.ShaderMaterial({
+    uniforms: {
+      tDiffuse: { value: null },
+      stereo:   { value: 1.0 },
+      aspetto:  { value: 1.0 },
+      k:        { value: new THREE.Vector2(0.22, 0.24) }
+    },
+    vertexShader:
+      'varying vec2 vUv;' +
+      'void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    /* Si predistorce a cuscinetto quello che la lente rifara' a barile.
+       Per ogni pixel in uscita si va a prendere il punto della scena che,
+       attraversando la lente, finisce li'. Fuori dalla sorgente: nero. */
+    fragmentShader:
+      'uniform sampler2D tDiffuse; uniform float stereo; uniform float aspetto;' +
+      'uniform vec2 k; varying vec2 vUv;' +
+      'void main(){' +
+      '  float meta = stereo > 0.5 ? 0.5 : 1.0;' +
+      '  float idx  = (stereo > 0.5 && vUv.x > 0.5) ? 1.0 : 0.0;' +
+      '  vec2 c = vec2((vUv.x - idx * 0.5) / meta, vUv.y);' +
+      '  vec2 p = (c - 0.5) * 2.0;' +
+      '  p.x *= aspetto;' +
+      '  float r2 = dot(p, p);' +
+      '  float f = 1.0 + k.x * r2 + k.y * r2 * r2;' +
+      '  vec2 q = p * f; q.x /= aspetto;' +
+      '  vec2 s = q * 0.5 + 0.5;' +
+      '  if (s.x < 0.0 || s.x > 1.0 || s.y < 0.0 || s.y > 1.0) { gl_FragColor = vec4(0.0,0.0,0.0,1.0); return; }' +
+      '  gl_FragColor = texture2D(tDiffuse, vec2(s.x * meta + idx * 0.5, s.y));' +
+      '}',
+    depthTest: false, depthWrite: false
+  });
+  quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), quadMat));
+}
+
+/* Preriscaldamento, una volta all'avvio. Three.js compila uno shader, carica
+   una geometria o una texture sulla GPU solo la PRIMA volta che la disegna:
+   esplosioni, particelle, onda d'urto e nemici sono nascosti fino al primo
+   colpo, e quel primo colpo costava uno scatto di decine di ms (di piu' sul
+   telefono). Qui si accende tutto per un fotogramma, con un campione di ogni
+   nemico, e lo si disegna in un bersaglio minuscolo fuori schermo; poi si
+   rimette tutto com'era. Va fatto DOPO lo scenario (applyConfig): il numero
+   di luci entra nella chiave di ogni shader, anche di quelli senza luce. */
+function preriscalda() {
+  var t0 = performance.now();
+  var togli = null, stato = [], rtp = null;
+  try {
+    if (window.GIOCO_NEMICI && GIOCO_NEMICI.campioni) togli = GIOCO_NEMICI.campioni(scene);
+    scene.traverse(function (o) {
+      stato.push([o, o.visible, o.frustumCulled]);
+      o.visible = true; o.frustumCulled = false;
+    });
+    rtp = new THREE.WebGLRenderTarget(16, 16);
+    renderer.setRenderTarget(rtp);
+    renderer.clear(true, true, true);
+    renderer.render(scene, camC);
+    if (quadScene) renderer.render(quadScene, quadCam);
+  } catch (e) {
+    console.warn('[preriscalda] ' + ((e && e.message) || e));
+  }
+  stato.forEach(function (s) { s[0].visible = s[1]; s[0].frustumCulled = s[2]; });
+  if (togli) togli();
+  renderer.setRenderTarget(null);
+  if (rtp) rtp.dispose();
+  if (S.cfg && S.cfg.show_debug_info === 1) console.warn('[preriscalda] ' + Math.round(performance.now() - t0) + ' ms');
+}
+
+function disegnaOcchi() {
+  var c = S.cfg, W = S.W, H = S.H;
+  renderer.clear(true, true, true);
+
+  if (c.stereo_mode !== 1) {
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, W, H);
+    renderer.render(scene, camC);
+    return;
+  }
+
+  var meta = W / 2;
+  var occhi = c.swap_eyes === 1 ? [camR, camL] : [camL, camR];
+  renderer.setScissorTest(true);
+  for (var i = 0; i < 2; i++) {
+    var x = i * meta;
+    renderer.setViewport(x, 0, meta, H);
+    renderer.setScissor(x, 0, meta, H);
+    renderer.render(scene, occhi[i]);
+  }
+  renderer.setScissorTest(false);
+}
+
+function draw() {
+  var c = S.cfg;
+  if (c.barrel_distortion !== 1) {
+    renderer.setRenderTarget(null);
+    disegnaOcchi();
+    return;
+  }
+
+  var pr = renderer.getPixelRatio();
+  var w = Math.max(1, Math.floor(S.W * pr)), h = Math.max(1, Math.floor(S.H * pr));
+  if (!rt) {
+    rt = new THREE.WebGLRenderTarget(w, h, {
+      minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat
+    });
+  } else if (rt.width !== w || rt.height !== h) {
+    rt.setSize(w, h);
+  }
+
+  renderer.setRenderTarget(rt);
+  disegnaOcchi();
+
+  renderer.setRenderTarget(null);
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, S.W, S.H);
+  quadMat.uniforms.tDiffuse.value = rt.texture;
+  quadMat.uniforms.stereo.value = (c.stereo_mode === 1) ? 1.0 : 0.0;
+  quadMat.uniforms.aspetto.value = ((c.stereo_mode === 1 ? S.W / 2 : S.W) / (S.H || 1));
+  renderer.clear(true, true, true);
+  renderer.render(quadScene, quadCam);
+}
+
+/* --------------------------------------------------------------------------
+   7. OVERLAY 2D: griglia oraria
+   E' puro screen space, disegnata sopra la scena: non ruota con la testa e
+   non c'entra niente con la spada. In stereo va in ENTRAMBE le meta', se no
+   nel visore la si vedrebbe con un occhio solo.
+   -------------------------------------------------------------------------- */
+
+function drawHud() {
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  hudEl.width = Math.max(1, Math.floor(S.W * dpr));
+  hudEl.height = Math.max(1, Math.floor(S.H * dpr));
+  hudCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  hudCtx.clearRect(0, 0, S.W, S.H);
+  if (!S.cfg || S.cfg.show_grid !== 1) return;
+
+  /* Il quadrante deve seguire stereo_shift_px insieme all'immagine: il perno
+     della lama cade al centro della proiezione, e se la griglia restasse
+     ferma al centro della meta' schermo la lama non punterebbe piu' le ore
+     giuste. Stesso spostamento, stesso segno: meta' per occhio. */
+  /* Spostamento voluto della griglia. La x va uguale sulle due meta', non
+     specchiata: sono i due occhi che guardano la stessa cosa, e specchiarla
+     spezzerebbe la fusione. La y e' positiva verso l'ALTO come
+     lightsaber_position_y, quindi sul canvas si sottrae. */
+  var ox = S.cfg.grid_offset_x;
+  var oy = -S.cfg.grid_offset_y;
+
+  if (S.cfg.stereo_mode === 1) {
+    var meta = S.W / 2;
+    var dx = S.cfg.stereo_shift_px / 2;
+    var R = Math.min(meta, S.H) * 0.40 * S.cfg.grid_zoom;
+    quadranteInMeta(0, meta, meta / 2 - dx + ox, S.H / 2 + oy, R);
+    quadranteInMeta(meta, meta, meta + meta / 2 + dx + ox, S.H / 2 + oy, R);
+  } else {
+    quadranteInMeta(0, S.W, S.W / 2 + ox, S.H / 2 + oy,
+                    Math.min(S.W, S.H) * 0.40 * S.cfg.grid_zoom);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   QUADRANTE DI ORIENTAMENTO (show_orientation_dial)
+   Cerchio a 12 spicchi in basso a sinistra: se ne accende UNO, quello verso
+   cui e' girato il telefono rispetto al riferimento, letto come un orologio.
+   All'ingresso si accende il 12; girati di 90 gradi a destra il 3, a sinistra
+   il 9, voltati indietro il 6. Ogni spicchio copre 30 gradi centrati sulla
+   sua ora.
+
+   Riferimento: la direzione della testa entrando in VR (al primo evento dei
+   sensori, non all'istante del tocco: prima di quell'evento la testa e'
+   ancora l'identita' e alpha puo' valere qualunque cosa), poi quella fissata
+   da ogni re-zero o ricentraggio della spada. Cosi' il 12 e' sempre "davanti
+   al giocatore" come lo intende la spada, e il quadrante dice a colpo
+   d'occhio di quanto ci si e' girati da li'.
+
+   Canvas a parte, ridisegnato solo quando cambia lo spicchio: l'HUD della
+   griglia si ridisegna solo a resize e config, questo invece segue la testa.
+   In stereo ce n'e' uno per occhio, in basso a sinistra di ciascuna meta',
+   cosi' si fondono in uno solo nel visore.
+   -------------------------------------------------------------------------- */
+var dialEl = document.getElementById('dial');
+var dialCtx = dialEl.getContext('2d');
+var eulDial = new THREE.Euler();
+
+/* Rotazione della testa rispetto al riferimento, in gradi, positiva verso
+   DESTRA, in [0, 360). */
+function yawTestaRelativo() {
+  eulDial.setFromQuaternion(head.quaternion, 'YXZ');
+  var g = -(eulDial.y - S.yawDial) / DEG;     /* girarsi a destra = yaw negativo */
+  return ((g % 360) + 360) % 360;
+}
+
+function oraDial(gradi) {
+  var i = Math.round(gradi / 30) % 12;
+  return i === 0 ? 12 : i;
+}
+
+function drawDial() {
+  var on = S.cfg.show_orientation_dial === 1;
+  if (on && !S.dialRifDaSensori && S.headOK) {
+    eulDial.setFromQuaternion(head.quaternion, 'YXZ');
+    S.yawDial = eulDial.y;
+    S.dialRifDaSensori = true;
+  }
+  var ora = on ? oraDial(yawTestaRelativo()) : 0;
+  /* In partita gli spicchi dove c'e' un nemico si accendono di rosso: la
+     freccia dice da che parte girarsi, il quadrante quanti sono e dove. */
+  var rossi = {};
+  if (on && window.GIOCO) {
+    GIOCO.azimutNemici().forEach(function (az) {
+      var g = ((az / DEG + S.yawDial / DEG) % 360 + 360) % 360;   /* rispetto al 12 del quadrante */
+      rossi[oraDial(g)] = true;
+    });
+  }
+  var chiaveRossi = Object.keys(rossi).sort().join(',');
+  if (ora === S.dialOra && chiaveRossi === S.dialNemici) return;
+  S.dialOra = ora;
+  S.dialNemici = chiaveRossi;
+
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var w = Math.max(1, Math.floor(S.W * dpr)), h = Math.max(1, Math.floor(S.H * dpr));
+  if (dialEl.width !== w || dialEl.height !== h) { dialEl.width = w; dialEl.height = h; }
+  dialCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  dialCtx.clearRect(0, 0, S.W, S.H);
+  if (!on) return;
+
+  if (S.cfg.stereo_mode === 1) {
+    var meta = S.W / 2;
+    spicchi(0, meta, ora, rossi);
+    spicchi(meta, meta, ora, rossi);
+  } else {
+    spicchi(0, S.W, ora, rossi);
+  }
+}
+
+function spicchi(x0, larg, ora, rossi) {
+  var R = Math.max(22, Math.min(larg, S.H) * 0.085);
+  var m = R * 0.35 + 10;                      /* margine dal bordo */
+  var cx = x0 + m + R, cy = S.H - m - R;
+  var c = dialCtx;
+  c.save();
+  c.beginPath(); c.rect(x0, 0, larg, S.H); c.clip();
+  for (var h = 1; h <= 12; h++) {
+    /* Ora h centrata sull'angolo h*30 misurato dalle 12 in senso orario; sul
+       canvas lo zero e' a destra e l'angolo cresce in senso orario. */
+    var a0 = (h * 30 - 15 - 90) * DEG, a1 = (h * 30 + 15 - 90) * DEG;
+    c.beginPath();
+    c.moveTo(cx, cy);
+    c.arc(cx, cy, R, a0, a1);
+    c.closePath();
+    var acceso = (h === ora);
+    var nemico = rossi && rossi[h];
+    c.fillStyle = acceso ? (nemico ? 'rgba(255,120,90,0.95)' : 'rgba(91,233,255,0.85)')
+                         : (nemico ? 'rgba(255,58,40,0.75)' : 'rgba(6,22,34,0.45)');
+    c.fill();
+    c.lineWidth = 1;
+    c.strokeStyle = 'rgba(91,233,255,0.55)';
+    c.stroke();
+  }
+  /* Tacca del 12, per sapere da che parte si legge. */
+  c.fillStyle = '#eafcff';
+  c.font = '700 ' + Math.round(R * 0.32) + 'px ui-monospace,Consolas,monospace';
+  c.textAlign = 'center'; c.textBaseline = 'bottom';
+  c.fillText('12', cx, cy - R - 2);
+  c.restore();
+}
+
+/* Il quadrante va tenuto DENTRO la meta' schermo del suo occhio, e servono
+   due cose diverse per due problemi diversi.
+
+   Ritaglio: il canvas dell'HUD e' uno solo su tutto lo schermo, mentre nel
+   visore ogni occhio vede solo la sua meta'. Senza ritaglio un offset positivo
+   disegnava il quadrante SINISTRO dentro la meta' destra: l'occhio sinistro
+   restava senza griglia e il destro ne vedeva due sovrapposte. Misurato con
+   grid_offset_x=200 su 880 px: centro sinistro a 475, cioe' 35 px oltre il
+   confine della sua meta'.
+
+   Limite del centro: ritagliare da solo non basta, perche' un offset grande
+   spingerebbe comunque il quadrante fuori dalla vista e sembrerebbe che il
+   parametro non faccia niente. Tenendo il centro dentro la meta' resta sempre
+   visibile almeno mezzo quadrante, e si vede che si e' arrivati al limite. */
+function quadranteInMeta(x0, larg, cx, cy, R) {
+  hudCtx.save();
+  hudCtx.beginPath();
+  hudCtx.rect(x0, 0, larg, S.H);
+  hudCtx.clip();
+  quadrante(Math.min(x0 + larg, Math.max(x0, cx)),
+            Math.min(S.H, Math.max(0, cy)), R);
+  hudCtx.restore();
+}
+
+function quadrante(cx, cy, R) {
+  var x = hudCtx;
+  x.save();
+  x.lineWidth = 1.2;
+  x.strokeStyle = 'rgba(120,230,255,.42)';
+  [0.28, 0.55, 0.80, 1.0].forEach(function (f) {
+    x.beginPath(); x.arc(cx, cy, R * f, 0, 6.2832); x.stroke();
+  });
+
+  /* tacche alle dodici ore, piu' marcate ai quarti */
+  for (var i = 0; i < 12; i++) {
+    var a = -Math.PI / 2 + i * Math.PI / 6;
+    var quarto = (i % 3) === 0;
+    var r0 = R * (quarto ? 0.86 : 0.93);
+    x.strokeStyle = quarto ? 'rgba(160,240,255,.85)' : 'rgba(120,230,255,.35)';
+    x.lineWidth = quarto ? 2 : 1;
+    x.beginPath();
+    x.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+    x.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+    x.stroke();
+  }
+
+  /* croce centrale */
+  x.strokeStyle = 'rgba(120,230,255,.30)';
+  x.lineWidth = 1;
+  x.beginPath();
+  x.moveTo(cx - R * 0.14, cy); x.lineTo(cx + R * 0.14, cy);
+  x.moveTo(cx, cy - R * 0.14); x.lineTo(cx, cy + R * 0.14);
+  x.stroke();
+
+  var f = Math.max(10, Math.round(R * 0.13));
+  x.font = '700 ' + f + 'px ui-monospace,Consolas,monospace';
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillStyle = 'rgba(190,248,255,.92)';
+  x.shadowColor = 'rgba(43,182,255,.9)';
+  x.shadowBlur = 6;
+  var rl = R * 1.13;
+  [['12', -Math.PI / 2], ['3', 0], ['6', Math.PI / 2], ['9', Math.PI]].forEach(function (e) {
+    x.fillText(e[0], cx + Math.cos(e[1]) * rl, cy + Math.sin(e[1]) * rl);
+  });
+  x.restore();
+}
+
+/* --------------------------------------------------------------------------
+   8. AUDIO
+   La musica, le voci e le esplosioni sono della partita (js/game/audio.js,
+   parametri game_audio_* / game_*_volume): qui solo i volumi riletti a ogni
+   config. La vecchia musica del Trainer (bg_music_*) e' stata tolta il
+   2026-09-27: con la partita attiva veniva comunque zittita.
+   -------------------------------------------------------------------------- */
+
+function applyAudio() {
+  if (window.GIOCO_AUDIO) GIOCO_AUDIO.applicaVolumi();
+}
+
+/* --------------------------------------------------------------------------
+   9. REGISTRAZIONE CSV DELL'ORIENTAMENTO
+   -------------------------------------------------------------------------- */
+
+function applyLogging() {
+  var acceso = S.cfg.log_debug_smartphone === 1 && S.inVR;
+  if (acceso && !S.log) logStart();
+  if (!acceso && S.log) logStop('config');
+}
+
+function logStart() {
+  S.log = {
+    sid: 'S' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+    buf: [], t0: performance.now(), ultimo: 0, righe: 0,
+    timer: setInterval(function () { logFlush(false); }, FLUSH_MS)
+  };
+  console.log('[log] sessione ' + S.log.sid + ' aperta');
+}
+
+function logSample(nowMs) {
+  var L = S.log;
+  if (!L || nowMs - L.ultimo < LOG_MS) return;
+  L.ultimo = nowMs;
+  var q = head.quaternion;
+  L.buf.push(Math.round(nowMs) + ',' +
+    S.ori.a.toFixed(3) + ',' + S.ori.b.toFixed(3) + ',' + S.ori.g.toFixed(3) + ',' +
+    q.w.toFixed(5) + ',' + q.x.toFixed(5) + ',' + q.y.toFixed(5) + ',' + q.z.toFixed(5));
+  L.righe++;
+}
+
+/* vr3dsaber_web: le righe vanno in IndexedDB (WebStore.accoda) invece che
+   in POST al server; si scaricano dalla pagina REGISTRAZIONI (logs.html). */
+function logFlush() {
+  var L = S.log;
+  if (!L || !L.buf.length) return;
+  var corpo = L.buf.join('\n') + '\n';
+  L.buf = [];
+  WebStore.accoda('log_accel', L.sid, corpo);
+}
+
+function logStop(motivo) {
+  if (!S.log) return;
+  clearInterval(S.log.timer);
+  logFlush(true);
+  console.log('[log] sessione ' + S.log.sid + ' chiusa (' + motivo + '), ' + S.log.righe + ' righe');
+  S.log = null;
+}
+
+/* --- log dei pacchetti IMU della spada (lightsaber_log_imu) ---------------
+   Stesso meccanismo del log qui sopra, ma su un file suo (endpoint log_imu) e
+   agganciato ai PACCHETTI, non al frame rate: e' lo stream della spada che si
+   vuole registrare, con i suoi seq (i buchi sono i pacchetti persi) e i suoi
+   timestamp. Attivo anche fuori dalla VR, perche' serve pure durante la
+   calibrazione. */
+function applyLogImu() {
+  if (S.cfg.lightsaber_log_imu === 1) logImuStart(); else logImuStop('config');
+}
+
+function logImuStart() {
+  if (S.logImu) return;
+  S.logImu = {
+    sid: 'I' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+    buf: [], righe: 0,
+    timer: setInterval(function () { logImuFlush(false); }, FLUSH_MS)
+  };
+  console.log('[log-imu] sessione ' + S.logImu.sid + ' aperta');
+}
+
+function logImuPacchetto(p) {
+  var L = S.logImu;
+  if (!L) return;
+  var q = SaberBLE.getQuaternion();
+  L.buf.push([
+    Math.round(performance.now()), p.seq, p.tUs,
+    p.gx.toFixed(3), p.gy.toFixed(3), p.gz.toFixed(3),
+    p.ax.toFixed(4), p.ay.toFixed(4), p.az.toFixed(4),
+    p.intensity.toFixed(1), p.flags,
+    q.w.toFixed(5), q.x.toFixed(5), q.y.toFixed(5), q.z.toFixed(5)
+  ].join(','));
+  L.righe++;
+}
+
+function logImuFlush() {
+  var L = S.logImu;
+  if (!L || !L.buf.length) return;
+  var corpo = L.buf.join('\n') + '\n';
+  L.buf = [];
+  WebStore.accoda('log_imu', L.sid, corpo);
+}
+
+function logImuStop(motivo) {
+  if (!S.logImu) return;
+  clearInterval(S.logImu.timer);
+  logImuFlush(true);
+  console.log('[log-imu] sessione ' + S.logImu.sid + ' chiusa (' + motivo + '), ' + S.logImu.righe + ' righe');
+  S.logImu = null;
+}
+
+/* --------------------------------------------------------------------------
+   REGISTRAZIONE DI SESSIONE (session_log=1)
+
+   Un file solo, logs/session_AAAAMMGG_HHMMSS.jsonl, una riga JSON per
+   record, TUTTI con lo stesso orologio (t = performance.now() in ms). Serve a
+   rispondere a "cosa e' arrivato, cosa si e' calcolato, cosa si e' visto" per
+   lo stesso istante, e a rigiocare la sessione con test/replay_sessione.js
+   (vr3dsaber_web: il "file" sta in IndexedDB; da logs.html lo si scarica o
+   lo si rigioca con index.html?replay=idb:<sid>).
+
+   Tipi (campo k):
+     meta   config completa, calibrazione, device, schermo, user agent
+     ble    notifica IMU GREZZA in esadecimale, prima di ogni decodifica: e'
+            quella che il replay rimette nello stesso ingresso di ble.js
+     pkt    lo stesso pacchetto decodificato, per leggere il file a occhio
+     resp   riga di testo dalla characteristic RESP (log del firmware, imustat)
+     ori    evento del telefono (alpha/beta/gamma, assoluto o relativo), TUTTI,
+            anche quelli che il Trainer poi scarta
+     frame  un fotogramma disegnato: testa, spada nel frame della testa,
+            direzione della lama vista dagli occhi, ora, uscita della fusione
+     evt    cambi di stato, calibrazioni, re-zero, ricentraggi, connessioni,
+            config riletta, ingresso e uscita dalla VR
+
+   Quaternioni sempre come array [x, y, z, w] (ordine di three.js), anche
+   quello di bordo. Parte subito, non solo in VR: la calibrazione e il
+   countdown sono proprio le fasi che si vogliono vedere.
+   -------------------------------------------------------------------------- */
+
+function applySessione() {
+  if (S.replay) return;                 /* un replay non registra se stesso */
+  if (S.cfg.session_log === 1) sessStart(); else sessStop('config');
+}
+
+function sessStart() {
+  if (S.sess) return;
+  S.sess = {
+    sid: 'X' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+    buf: [], righe: 0, byte: 0, cfgJson: '',
+    timer: setInterval(function () { sessFlush(false); }, FLUSH_MS)
+  };
+  sessMeta('avvio');
+  console.log('[sess] sessione ' + S.sess.sid + ' aperta');
+}
+
+function r5(x) { return Math.round(x * 1e5) / 1e5; }
+function qArr(q) { return [r5(q.x), r5(q.y), r5(q.z), r5(q.w)]; }
+function vArr(v) { return [r5(v.x), r5(v.y), r5(v.z)]; }
+
+function sessScrivi(k, dati) {
+  var L = S.sess;
+  if (!L) return;
+  var riga = JSON.stringify(Object.assign({ t: Math.round(performance.now() * 100) / 100, k: k }, dati));
+  L.buf.push(riga);
+  L.righe++;
+  L.byte += riga.length + 1;
+}
+
+function sessEvt(nome, dati) { sessScrivi('evt', Object.assign({ e: nome }, dati || {})); }
+
+function sessMeta(motivo) {
+  sessScrivi('meta', {
+    motivo: motivo, formato: 1,
+    pagina: location.pathname, ua: navigator.userAgent,
+    schermo: { W: S.W, H: S.H, dpr: window.devicePixelRatio || 1, angolo: S.scrAngle },
+    cfg: S.cfg, calibrazione: SaberBLE.calibrazione(), device: SaberBLE.device(),
+    stato: SaberBLE.stato(), yaw_avanti_gradi: r5(S.yawAvanti / DEG)
+  });
+  S.sess.cfgJson = JSON.stringify(S.cfg);
+}
+
+/* La config si rilegge anche ogni pochi secondi: la si registra solo quando
+   CAMBIA, se no un poll a 3 s riempirebbe il file di copie identiche. */
+function sessConfig() {
+  if (!S.sess) return;
+  var j = JSON.stringify(S.cfg);
+  if (j === S.sess.cfgJson) return;
+  S.sess.cfgJson = j;
+  sessEvt('config', { stato: S.cfgStatus, avvisi: S.cfgWarn, cfg: S.cfg });
+}
+
+function hex(dv) {
+  var s = '';
+  for (var i = 0; i < dv.byteLength; i++) {
+    var b = dv.getUint8(i);
+    s += (b < 16 ? '0' : '') + b.toString(16);
+  }
+  return s;
+}
+
+var vSessA = new THREE.Vector3(), vSessB = new THREE.Vector3();
+function sessFrame(nowMs) {
+  if (!S.sess) return;
+  var d = ASSE_Y.clone().applyQuaternion(saber.quaternion);
+  var F = SaberBLE._fusion, viva = SaberBLE.isLive();
+  var r = {
+    o: S.scrAngle, fps: Math.round(S.fps * 10) / 10,
+    testa: qArr(head.quaternion),
+    spada: qArr(saber.quaternion),     /* nel frame della testa: quello disegnato */
+    lama: vArr(d),                     /* direzione della lama vista dagli occhi */
+    viva: viva
+  };
+  if (viva) {
+    var ora = null;
+    if (Math.hypot(d.x, d.y) >= 0.15) {
+      ora = Math.atan2(d.x, d.y) / DEG / 30;
+      if (ora <= 0) ora += 12;
+      ora = Math.round(ora * 100) / 100;
+    }
+    var qb = F.qBW();
+    r.ora = ora;
+    r.giocatore = qArr(SaberBLE.getQuaternion());
+    r.bordo = [r5(qb.x), r5(qb.y), r5(qb.z), r5(qb.w)];
+    r.fwdW = [r5(F.stato.fwdW.x), r5(F.stato.fwdW.y)];
+    r.yaw_avanti = r5(S.yawAvanti / DEG);
+    r.fiducia = r5(F.stato.fiducia);
+    /* pa: di quanti ms la lama disegnata e' stata portata avanti rispetto
+       all'ultimo campione (predizione, vedi aggiornaSpada). Dipende
+       dall'istante esatto del fotogramma e dalla stima dell'orologio della
+       spada: senza, il replay non poteva rifare la stessa lama nei fendenti
+       (circa 37 gradi di scarto sopra 300 dps) e la partita divergeva. */
+    r.pa = Math.round(((S.tPredizione || nowMs) - F.stato.tCampione) * 100) / 100;
+    /* lm: la lama nella scena (base e punta, in cm) e gi: istantanea del
+       gioco (nemici, colpi, livello, vite, punti). Le legge rivedi.html per
+       rivedere la partita com'era; prima del 2026-10-01 non c'erano. */
+    if (lamaSegmento(vSessA, vSessB, 1)) {
+      r.lm = [Math.round(vSessA.x * 100), Math.round(vSessA.y * 100), Math.round(vSessA.z * 100),
+              Math.round(vSessB.x * 100), Math.round(vSessB.y * 100), Math.round(vSessB.z * 100)];
+    }
+  }
+  var gi = window.GIOCO && GIOCO.istantanea ? GIOCO.istantanea() : null;
+  if (gi) r.gi = gi;
+  sessScrivi('frame', r);
+}
+
+/* vr3dsaber_web: in IndexedDB invece che in POST. WebStore.accoda mette le
+   scritture in fila, quindi le righe restano nell'ordine in cui sono nate. */
+function sessFlush() {
+  var L = S.sess;
+  if (!L || !L.buf.length) return;
+  var righe = L.buf;
+  L.buf = [];
+  WebStore.accoda('log_session', L.sid, righe.join('\n') + '\n');
+}
+
+function sessStop(motivo) {
+  if (!S.sess) return;
+  sessEvt('fine', { motivo: motivo });
+  clearInterval(S.sess.timer);
+  sessFlush(true);
+  console.log('[sess] sessione ' + S.sess.sid + ' chiusa (' + motivo + '), ' +
+              S.sess.righe + ' righe, ' + Math.round(S.sess.byte / 1024) + ' KB');
+  S.sess = null;
+}
+
+/* Agganci, una volta sola al boot. Scrivono solo se una sessione e' aperta,
+   quindi a registrazione spenta costano un confronto con null. */
+function sessAggancia() {
+  var B = SaberBLE._ble;
+  B.onRaw(function (dv) { if (S.sess) sessScrivi('ble', { x: hex(dv) }); });
+  B.onRiga(function (riga) { sessScrivi('resp', { riga: riga }); });
+  SaberBLE.onPacket(function (p) {
+    if (!S.sess) return;
+    sessScrivi('pkt', {
+      seq: p.seq, us: p.tUs, v2: p.v2 ? 1 : 0,
+      g: [r5(p.gx), r5(p.gy), r5(p.gz)], a: [r5(p.ax), r5(p.ay), r5(p.az)],
+      q: p.quat ? [r5(p.quat.x), r5(p.quat.y), r5(p.quat.z), r5(p.quat.w)] : null,
+      f: p.flags, i: r5(p.intensity)
+    });
+  });
+  ['state', 'calibrated', 'recentered', 'connected', 'disconnected', 'temperatura', 'prova_termica', 'test_scala', 'roll_calib'].forEach(function (nome) {
+    SaberBLE.addEventListener(nome, function (e) {
+      var d = Object.assign({}, e.detail);
+      if (nome === 'recentered') d.fwdW = SaberBLE._fusion.stato.fwdW;
+      sessEvt(nome, d);
+    });
+  });
+}
+
+/* --------------------------------------------------------------------------
+   SCHERMO SEMPRE ACCESO (Screen Wake Lock)
+
+   Lo schermo intero NON impedisce lo standby: con il telefono nel visore e
+   nessuno che lo tocca, dopo il timeout di sistema si spegne comunque a meta'
+   allenamento. L'unico modo pulito e' chiedere un wake lock.
+
+   Due cose che non si indovinano leggendo la documentazione di fretta:
+   - vuole un contesto SICURO, quindi funziona in https o da localhost, non in
+     chiaro da indirizzo IP: e' la stessa condizione dei sensori;
+   - il sistema lo RILASCIA da solo appena la pagina passa in secondo piano
+     (cambio scheda, blocco schermo, chiamata in arrivo) e NON lo riattiva al
+     ritorno. Va ripreso su visibilitychange, se no si perde alla prima
+     notifica e non si capisce perche'.
+
+   Si tiene solo dentro l'allenamento: fuori non c'e' motivo di impedire allo
+   schermo di spegnersi.
+   -------------------------------------------------------------------------- */
+
+var wakeLock = null;
+var wakeMsg = 'non richiesto';
+
+function richiediWakeLock() {
+  if (!('wakeLock' in navigator)) { wakeMsg = 'non supportato dal browser'; return; }
+  if (wakeLock) return;
+  navigator.wakeLock.request('screen').then(function (w) {
+    wakeLock = w;
+    wakeMsg = 'attivo';
+    w.addEventListener('release', function () {
+      wakeLock = null;
+      if (S.inVR) wakeMsg = 'rilasciato dal sistema, in attesa di rientro';
+    });
+  }).catch(function (e) {
+    /* Tipicamente NotAllowedError: pagina in chiaro, oppure non in primo
+       piano nell'istante della richiesta. Non e' un motivo per fermare
+       l'allenamento: si va avanti senza. */
+    wakeMsg = 'negato (' + ((e && e.name) || e) + ')';
+    console.warn('[wakelock] ' + wakeMsg);
+  });
+}
+
+function rilasciaWakeLock() {
+  if (!wakeLock) { wakeMsg = 'non richiesto'; return; }
+  try { wakeLock.release(); } catch (e) {}
+  wakeLock = null;
+  wakeMsg = 'rilasciato';
+}
+
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState === 'visible' && S.inVR) richiediWakeLock();
+});
+
+/* --------------------------------------------------------------------------
+   10. SCHERMATE E CICLO PRINCIPALE
+   -------------------------------------------------------------------------- */
+
+var splashEl = document.getElementById('splash');
+var vrEl = document.getElementById('vr');
+var noteEl = document.getElementById('note');
+
+function nota(txt) { noteEl.innerHTML = txt; }
+
+function aggiornaAngoloSchermo() {
+  var o = 0;
+  if (window.screen && screen.orientation && typeof screen.orientation.angle === 'number') o = screen.orientation.angle;
+  else if (typeof window.orientation === 'number') o = window.orientation;
+  S.scrAngle = o;
+}
+
+/* Pixel reali per pixel CSS: quelli del telefono, ma non oltre
+   render_pixel_ratio_max, e non oltre quanto deciso dalla risoluzione
+   adattiva (S.risDin, 0 = nessun limite). La usa anche l'HUD del gioco. */
+function pixelRatio() {
+  var max = (S.cfg && S.cfg.render_pixel_ratio_max) || 1.5;
+  var r = Math.min(window.devicePixelRatio || 1, max);
+  if (S.risDin && S.cfg && S.cfg.render_adaptive === 1) r = Math.min(r, S.risDin);
+  return r;
+}
+
+/* Risoluzione adattiva (2026-09-30). Si contano i fotogrammi in finestre di
+   RIS_FINESTRA_MS. Sotto render_fps_min per RIS_LENTI finestre di fila la
+   risoluzione scende di RIS_PASSO (fino a render_pixel_ratio_min); sopra
+   render_fps_min * RIS_MARGINE per RIS_VELOCI finestre risale verso
+   render_pixel_ratio_max. Due guardie:
+     - se scendere non ha reso almeno RIS_GUADAGNO in piu' di fps, il limite
+       non e' il disegno (e' il JavaScript, o il sensore): si torna su e per
+       RIS_BLOCCO_MS non si riscende sotto quel gradino, invece di peggiorare
+       l'immagine per niente;
+     - se una risalita riporta gli fps sotto soglia entro RIS_BLOCCO_MS, quel
+       gradino diventa un tetto per RIS_BLOCCO_MS: niente altalena.
+   Un cambio rialloca il buffer di disegno (un fotogramma un po' lento), per
+   questo si cambia al massimo ogni RIS_ASSESTA_MS. */
+var RIS_FINESTRA_MS = 1000, RIS_ASSESTA_MS = 2000, RIS_BLOCCO_MS = 60000;
+var RIS_PASSO = 0.125, RIS_LENTI = 2, RIS_VELOCI = 5, RIS_MARGINE = 1.3, RIS_GUADAGNO = 1.04;
+var ris = { t0: 0, n: 0, lenti: 0, veloci: 0, tCambio: 0,
+            giu: null, pavimento: 0, pavFino: 0, su: null, tetto: 0, tettoFino: 0 };
+
+function applicaRisoluzione(nuova, motivo, fps, nowMs) {
+  var da = pixelRatio();
+  S.risDin = nuova;
+  var a = pixelRatio();
+  ris.tCambio = nowMs; ris.lenti = 0; ris.veloci = 0;
+  if (a === da) return;
+  renderer.setPixelRatio(a);
+  renderer.setSize(S.W, S.H, false);
+  sessEvt('risoluzione', { da: da, a: a, fps: Math.round(fps * 10) / 10, motivo: motivo });
+  if (S.cfg.show_debug_info === 1) console.warn('[risoluzione] ' + da + ' -> ' + a + ' (' + motivo + ', ' + fps.toFixed(1) + ' fps)');
+}
+
+function adattaRisoluzione(nowMs, dt) {
+  var c = S.cfg;
+  if (c.render_adaptive !== 1) {
+    if (S.risDin) { S.risDin = 0; renderer.setPixelRatio(pixelRatio()); renderer.setSize(S.W, S.H, false); }
+    return;
+  }
+  /* scheda nascosta, pausa, un intoppo isolato: non e' lentezza del disegno */
+  if (dt <= 0 || dt > 0.25) { ris.t0 = 0; return; }
+  if (!ris.t0) { ris.t0 = nowMs; ris.n = 0; return; }
+  ris.n++;
+  if (nowMs - ris.t0 < RIS_FINESTRA_MS) return;
+  var fps = ris.n * 1000 / (nowMs - ris.t0);
+  ris.t0 = nowMs; ris.n = 0;
+  if (nowMs - ris.tCambio < RIS_ASSESTA_MS) return;
+
+  var cap = Math.min(window.devicePixelRatio || 1, c.render_pixel_ratio_max);
+  var min = Math.min(c.render_pixel_ratio_min, cap);
+  var ora = S.risDin ? Math.min(S.risDin, cap) : cap;
+  var soglia = c.render_fps_min;
+
+  /* prima finestra dopo una discesa: e' servita? */
+  if (ris.giu) {
+    var g = ris.giu; ris.giu = null;
+    if (fps < g.fps * RIS_GUADAGNO) {
+      ris.pavimento = g.da; ris.pavFino = nowMs + RIS_BLOCCO_MS;
+      applicaRisoluzione(g.da >= cap ? 0 : g.da, 'inutile', fps, nowMs);
+      return;
+    }
+  }
+  /* una risalita recente che ha fatto crollare gli fps diventa un tetto */
+  if (ris.su && fps < soglia && nowMs - ris.su.t < RIS_BLOCCO_MS) {
+    ris.tetto = ris.su.a; ris.tettoFino = nowMs + RIS_BLOCCO_MS; ris.su = null;
+  }
+  if (ris.su && nowMs - ris.su.t >= RIS_BLOCCO_MS) ris.su = null;
+
+  ris.lenti = fps < soglia ? ris.lenti + 1 : 0;
+  ris.veloci = fps >= soglia * RIS_MARGINE ? ris.veloci + 1 : 0;
+
+  if (ris.lenti >= RIS_LENTI && ora > min) {
+    var fondo = (nowMs < ris.pavFino) ? Math.max(min, ris.pavimento) : min;
+    if (ora > fondo) {
+      /* molto sotto soglia: due gradini in una volta */
+      var giu = Math.max(fondo, ora - RIS_PASSO * (fps < soglia * 0.75 ? 2 : 1));
+      ris.giu = { da: ora, fps: fps };
+      applicaRisoluzione(giu, 'lento', fps, nowMs);
+    }
+  } else if (ris.veloci >= RIS_VELOCI && ora < cap) {
+    var su = Math.min(cap, ora + RIS_PASSO);
+    if (nowMs < ris.tettoFino && su >= ris.tetto) return;
+    ris.su = { a: su, t: nowMs };
+    applicaRisoluzione(su >= cap ? 0 : su, 'veloce', fps, nowMs);
+  }
+}
+
+function resize() {
+  S.W = window.innerWidth;
+  S.H = window.innerHeight;
+  aggiornaAngoloSchermo();
+  renderer.setPixelRatio(pixelRatio());
+  renderer.setSize(S.W, S.H, false);
+  applyCameras();
+  applySaber();
+  drawHud();
+  S.dialOra = null;
+  sessEvt('resize', { W: S.W, H: S.H, angolo: S.scrAngle });
+}
+
+function entraVR() {
+  var passi = Promise.resolve();
+
+  /* iOS: il permesso va chiesto dentro il gesto, non dopo un await. */
+  if (typeof DeviceOrientationEvent !== 'undefined' &&
+      typeof DeviceOrientationEvent.requestPermission === 'function') {
+    passi = DeviceOrientationEvent.requestPermission()
+      .then(function (r) {
+        if (r !== 'granted') nota('<b>permesso sensori negato</b> - la vista non seguira\' il telefono');
+        else attivaSensori();
+      })
+      .catch(function () { nota('<b>permesso sensori non concesso</b>'); });
+  }
+  attivaSensori();
+
+  /* Fullscreen e lock dell'orientamento vanno in quest'ordine: Android
+     concede il lock solo a schermo intero gia' attivo. Se il lock non e'
+     disponibile (Safari iOS non lo espone) resta il fallback grafico. */
+  var el = document.documentElement;
+  var fs = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen;
+  if (fs) {
+    try {
+      /* requestFullscreen restituisce una Promise che puo' essere RIFIUTATA
+         (schermo intero non permesso): un try/catch da solo non la prende e
+         resta una "unhandled rejection" in console. */
+      var pf = fs.call(el);
+      if (pf && pf.catch) pf.catch(function () {
+        nota('schermo intero non concesso: usa il pulsante del browser');
+      });
+    } catch (e) {}
+  }
+
+  setTimeout(function () {
+    if (window.screen && screen.orientation && screen.orientation.lock) {
+      screen.orientation.lock('landscape').catch(function () {
+        nota('il browser non blocca l\'orientamento: tieni il telefono in orizzontale');
+      });
+    }
+    aggiornaAngoloSchermo();
+    resize();
+  }, 120);
+
+  splashEl.classList.remove('on');
+  vrEl.classList.add('on');
+  S.inVR = true;
+  tEntrataVR = performance.now();
+  sessEvt('entra_vr', { stato_spada: SaberBLE.stato() });
+  /* Riferimento del quadrante di orientamento: la direzione in cui si guarda
+     entrando. Al re-zero della spada diventa quella di fissaAvantiSpada(). */
+  eulAvanti.setFromQuaternion(head.quaternion, 'YXZ');
+  S.yawDial = eulAvanti.y;
+  S.dialRifDaSensori = false;
+  richiediWakeLock();
+  resize();
+
+  if (S.cfg) { applyAudio(); applyLogging(); }
+  return passi;
+}
+
+function esciVR() {
+  sessEvt('esci_vr', {});
+  logStop('logout');                    /* flush finale prima di tutto il resto */
+  logImuStop('logout');
+  GIOCO.ferma();
+  /* Senza, la spada resta connessa a una sessione finita: continua a mandare
+     100 pacchetti/s a nessuno e il suo advertising non riparte finche' non
+     scade il supervision timeout. */
+  SaberBLE.disconnect();
+  S.saberLive = false;
+  applySaber();                         /* di nuovo la posa fissa */
+
+  if (window.screen && screen.orientation && screen.orientation.unlock) {
+    try { screen.orientation.unlock(); } catch (e) {}
+  }
+  if (document.fullscreenElement && document.exitFullscreen) {
+    document.exitFullscreen().catch(function () {});
+  } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+    document.webkitExitFullscreen();
+  }
+
+  S.inVR = false;
+  tEntrataVR = 0;
+  rilasciaWakeLock();
+  nosensEl.style.display = 'none';
+  vrEl.classList.remove('on');
+  splashEl.classList.add('on');
+}
+
+document.getElementById('bLogout').addEventListener('click', esciVR);
+document.getElementById('bRefresh').addEventListener('click', function () {
+  loadConfig('refresh');
+});
+
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', function () { setTimeout(resize, 200); });
+
+/* Chiusura o ricarica della pagina: si salva quello che c'e' nel buffer.
+   pagehide copre anche iOS, dove beforeunload non arriva quasi mai. */
+window.addEventListener('pagehide', function () { logStop('pagehide'); logImuStop('pagehide'); sessStop('pagehide'); });
+window.addEventListener('beforeunload', function () { logStop('unload'); logImuStop('unload'); sessStop('unload'); });
+
+/* --- debug overlay --- */
+var dbgUltimo = 0;
+function updateDbg(nowMs) {
+  if (!S.cfg || S.cfg.show_debug_info !== 1) return;
+  if (nowMs - dbgUltimo < 200) return;
+  dbgUltimo = nowMs;
+
+  var q = head.quaternion;
+  var t = [];
+  t.push('FPS ' + S.fps.toFixed(1) + '   ' + S.W + 'x' + S.H + '   schermo ' + S.scrAngle + ' gradi' +
+         '   ris ' + pixelRatio().toFixed(3) + (S.risDin ? ' (adattiva)' : ''));
+  t.push('sensori: ' + (S.headOK ? (S.oriAbs ? 'assoluto' : 'relativo') : 'NESSUN DATO'));
+  if (S.cfg.stereo_mode === 1) {
+    t.push('centri immagine distanti ' + separazioneOcchi() + ' px' +
+           '   (0 px a stereo_shift_px=' + Math.round(-S.W / 2) + ')');
+  }
+  t.push('a/b/g  ' + S.ori.a.toFixed(1) + ' ' + S.ori.b.toFixed(1) + ' ' + S.ori.g.toFixed(1));
+  t.push('quat   w ' + q.w.toFixed(4) + '  x ' + q.x.toFixed(4) +
+         '  y ' + q.y.toFixed(4) + '  z ' + q.z.toFixed(4));
+  t.push('schermo acceso: ' + wakeMsg);
+  if (window.GIOCO_AUDIO) {
+    var au = GIOCO_AUDIO.stato();
+    t.push('audio: ' + au.ctx + ', file ' + au.caricati + (au.musica ? ', musica' : '') + (au.voce ? ', voce ' + au.voce : ''));
+  }
+  t.push('log CSV: ' + (S.log ? S.log.righe + ' righe, sid ' + S.log.sid : 'spento'));
+  t.push('--- configurazione ---');
+  t.push(S.cfgStatus);
+  S.cfgWarn.slice(0, 5).forEach(function (w) { t.push('  ! ' + w); });
+  if (S.cfgWarn.length > 5) t.push('  ! (+' + (S.cfgWarn.length - 5) + ' altri)');
+  t.push('--- parametri attivi ---');
+  ORDINE.forEach(function (k) { t.push('  ' + k + '=' + S.cfg[k]); });
+
+  /* In fondo: le righe del Trainer sono quelle che si guardano sempre, queste
+     sono tante e non devono spingerle fuori dallo schermo. */
+  t.push('log IMU spada: ' + (S.logImu ? S.logImu.righe + ' righe, sid ' + S.logImu.sid : 'spento'));
+  SaberBLE.debugLines().forEach(function (r) { t.push(r); });
+
+  dbgEl.textContent = t.join('\n');
+}
+
+/* --------------------------------------------------------------------------
+   DIAGNOSI "non si muove niente"
+   La causa quasi sempre e' una di tre, e dall'aspetto della pagina sono
+   indistinguibili: si scrive quale, invece di lasciare indovinare.
+   -------------------------------------------------------------------------- */
+
+var tEntrataVR = 0;
+
+function motivoSensori() {
+  var h = location.hostname;
+  var locale = (h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "");
+  var t = "<b>NESSUN DATO DAI SENSORI</b>";
+
+  if (!window.isSecureContext) {
+    t += "La pagina e' aperta in <code>" + location.protocol + "//" + h +
+         "</code>, che non e' un contesto sicuro: Chrome su Android consegna " +
+         "l'orientamento (e Web Bluetooth) solo a pagine <code>https</code>." +
+         "<br>Aprila dall'indirizzo https dove e' pubblicata, oppure " +
+         "dall'app installata.";
+  } else if (locale) {
+    t += "Aperta su " + h + ": se sei sul PC non c'e' nessun giroscopio da " +
+         "seguire.<br>Per provare da scrivania metti " +
+         "<code>auto_rotate_demo=1</code> (oppure <code>auto_360=1</code>) nel " +
+         "configuratore. Dal telefono apri invece l'indirizzo https della pagina.";
+  } else {
+    t += "Nessun evento di orientamento: permesso negato, oppure il " +
+         "dispositivo non ha giroscopio.<br>Con " +
+         "<code>auto_rotate_demo=1</code> nel configuratore la vista si muove lo " +
+         "stesso.";
+  }
+  return t;
+}
+
+function checkSensori(nowMs) {
+  var c = S.cfg;
+  var muto = !S.headOK && c.auto_360 !== 1 && c.auto_rotate_demo !== 1 &&
+             tEntrataVR > 0 && (nowMs - tEntrataVR) > 2500;
+  if (muto) {
+    if (nosensEl.style.display !== "block") {
+      nosensEl.innerHTML = motivoSensori();
+      nosensEl.style.display = "block";
+    }
+  } else if (nosensEl.style.display !== "none") {
+    nosensEl.style.display = "none";
+  }
+}
+
+/* --- spada vera ---
+   La POSIZIONE resta quella di applySaber(): davanti agli occhi, figlia di
+   head. L'ORIENTAMENTO invece e' riferito alla stanza, non allo schermo.
+
+   SaberBLE da' la spada nel frame del GIOCATORE (avanti = -Z nell'istante
+   dell'ultimo re-zero o ricentraggio), che non ruota con la testa. Per
+   disegnarla la si porta prima nella scena, ruotandola dello yaw che la
+   testa aveva in quell'istante (S.yawAvanti: in quel momento il giocatore
+   guardava dove puntava la spada), poi nel frame della testa:
+
+     saber.quaternion = head^-1 * Ry(yawAvanti) * qGiocatore
+
+   La prima versione copiava qGiocatore cosi' com'era: la spada girava INSIEME
+   alla testa, con un errore pari alla rotazione della testa (28 gradi a 30,
+   ~90 a 90, fendente invertito). Verificato con test/sim_orientamento.js.
+
+   Quando la spada smette di essere viva (disconnessa, riconnessione fallita)
+   si torna alla posa fissa, invece di lasciarla congelata storta
+   nell'ultima posizione ricevuta. */
+var qSpadaYaw = new THREE.Quaternion();
+var qSpadaTesta = new THREE.Quaternion();
+var qSpadaClamp = new THREE.Quaternion();
+var qSpadaGioc = new THREE.Quaternion();
+var vSpadaDir = new THREE.Vector3();
+var vSpadaPiano = new THREE.Vector3();
+var ASSE_Y = new THREE.Vector3(0, 1, 0);
+var eulAvanti = new THREE.Euler();
+
+/* Chiamata al re-zero di fine countdown e ad ogni ricentraggio: "davanti al
+   giocatore" diventa la direzione in cui guarda ORA la testa. */
+function fissaAvantiSpada(motivo) {
+  eulAvanti.setFromQuaternion(head.quaternion, 'YXZ');
+  S.yawAvanti = eulAvanti.y;
+  S.yawDial = S.yawAvanti;               /* il 12 del quadrante = nuovo avanti */
+  S.dialRifDaSensori = true;
+  S.dialOra = null;
+  sessEvt('avanti_spada', { motivo: motivo, yaw_testa_gradi: +(S.yawAvanti / DEG).toFixed(2),
+                            fwdW: SaberBLE._fusion.stato.fwdW });
+}
+
+/* Angolo orizzontale, in gradi, fra la lama e il centro della vista:
+   positivo = lama a destra dello sguardo, in (-180, 180]. Si misura nella
+   STANZA (lama orientata come la si disegna, prima del limite all'emisfero
+   frontale) contro lo yaw della testa: cosi' guardare in basso non conta, e
+   vale anche dopo che il giocatore si e' girato col corpo. null se la spada
+   non e' viva o la lama e' quasi verticale (azimut indefinito). */
+var vAzLama = new THREE.Vector3();
+var eulAz = new THREE.Euler();
+function azimutLamaVista() {
+  if (!SaberBLE.isLive()) return null;
+  qSpadaYaw.setFromAxisAngle(ASSE_Y, S.yawAvanti);
+  qSpadaGioc.copy(SaberBLE.getQuaternion());
+  vAzLama.copy(ASSE_Y).applyQuaternion(qSpadaGioc).applyQuaternion(qSpadaYaw);
+  if (Math.hypot(vAzLama.x, vAzLama.z) < 0.2) return null;
+  var azLama = Math.atan2(vAzLama.x, -vAzLama.z);
+  eulAz.setFromQuaternion(head.quaternion, 'YXZ');
+  var d = (azLama + eulAz.y) / DEG;          /* la testa guarda ad azimut -eul.y */
+  while (d > 180) d -= 360;
+  while (d <= -180) d += 360;
+  return d;
+}
+
+function aggiornaSpada(nowMs) {
+  var viva = SaberBLE.isLive();
+  if (viva) {
+    qSpadaYaw.setFromAxisAngle(ASSE_Y, S.yawAvanti);
+    /* copy() e non multiply() diretto: getQuaternion() e' un oggetto
+       semplice {x,y,z,w}, e multiply() di three legge i campi interni _x,
+       _y... che li' non ci sono (risultato: NaN).
+       getQuaternionAdesso: l'assetto portato all'istante del fotogramma,
+       perche' i pacchetti arrivano a raffiche e la lama andava a scatti. */
+    /* S.tPredizione: solo il replay lo imposta, per rifare la predizione
+       registrata (record 'frame', campo pa) invece di quella di adesso. */
+    qSpadaGioc.copy(nowMs ? SaberBLE.getQuaternionAdesso(S.tPredizione || nowMs) : SaberBLE.getQuaternion());
+    saber.quaternion.copy(qSpadaTesta.copy(head.quaternion).invert())
+      .multiply(qSpadaYaw).multiply(qSpadaGioc);
+
+    /* La lama non punta mai verso gli OCCHI: dentro il visore sarebbe un
+       punto invisibile. Si proietta la sua direzione sul piano dello schermo
+       e si premoltiplica la rotazione di arco minimo, cosi' lo spin attorno
+       alla lama resta quello vero. Va fatto QUI, nel frame della testa: in
+       fusion.js "davanti" era quello del giocatore, non degli occhi. */
+    if (S.cfg.lightsaber_clamp_front_hemisphere === 1) {
+      vSpadaDir.copy(ASSE_Y).applyQuaternion(saber.quaternion);
+      if (vSpadaDir.z > 0) {
+        vSpadaPiano.set(vSpadaDir.x, vSpadaDir.y, 0);
+        if (vSpadaPiano.lengthSq() < 1e-8) vSpadaPiano.set(0, 1, 0);
+        vSpadaPiano.normalize();
+        saber.quaternion.premultiply(qSpadaClamp.setFromUnitVectors(vSpadaDir, vSpadaPiano));
+      }
+    }
+  } else if (S.saberLive) applySaber();
+  S.saberLive = viva;
+}
+
+/* --- ciclo --- */
+var tPrec = 0;
+function loop(nowMs) {
+  requestAnimationFrame(loop);
+  fotogramma(nowMs);
+}
+
+/* Il corpo del ciclo, senza il driver: la simulazione e il replay lo chiamano
+   a mano quando la scheda e' nascosta (li' rAF non gira). Chiamare loop() a
+   mano invece accodava ogni volta UN'ALTRA catena di requestAnimationFrame:
+   visto in una sessione registrata, 28893 fotogrammi in 70 secondi. */
+function fotogramma(nowMs) {
+  if (!S.cfg) return;
+
+  var dt = tPrec ? (nowMs - tPrec) / 1000 : 0;
+  tPrec = nowMs;
+  if (dt > 0) S.fps = S.fps ? S.fps * 0.9 + (1 / dt) * 0.1 : 1 / dt;
+
+  if (!S.inVR) { ris.t0 = 0; return; }  /* fuori dalla VR non si disegna niente */
+  adattaRisoluzione(nowMs, dt);
+
+  var t = nowMs / 1000;
+  updateHead(t);
+  aggiornaSpada(nowMs);
+  if (S.scn && S.scn.update) S.scn.update(t);
+  GIOCO.aggiorna(nowMs, dt);
+  aggiornaScia(nowMs, dt);
+  draw();
+  drawDial();
+  GIOCO.disegna();
+  sessFrame(nowMs);
+  logSample(nowMs);
+  checkSensori(nowMs);
+  updateDbg(nowMs);
+}
+
+/* --- avvio --- */
+(function boot() {
+  if (!window.THREE) {
+    nota('<b>three.js non caricato</b> - serve una connessione a internet ' +
+         'la prima volta, oppure metti three.min.js accanto a index.html');
+    return;
+  }
+  initThree();
+  initBarile();
+  resize();
+
+  /* --- SaberBLE ---
+     Il poll di config.txt resta solo quello del Trainer: la config gli
+     arriva gia' letta da applyConfig(). */
+  SaberBLE._config.disabilitaPoll();
+  SaberBLE.mountStart(document.getElementById('sb-start-host'));
+  /* Il "TOCCA PER ENTRARE" di SaberBLE e' il gesto utente che serve a
+     schermo intero, lock dell'orientamento, permesso sensori e wake lock:
+     li' dentro gira entraVR() del Trainer, cosi' la logica non e' doppia. */
+  SaberBLE.onEnterVR(entraVR);
+  /* La schermata VR si accende gia' a 'rotate_phone', cosi' il canvas ha la
+     sua dimensione vera prima del countdown. Tornando a 'idle' (spada
+     disconnessa a mano o dal pulsante di uscita) si torna allo splash, ma
+     solo se non si e' in allenamento: li' ci pensa esciVR(). */
+  SaberBLE.addEventListener('state', function (e) {
+    var s = e.detail.stato;
+    if (s === 'rotate_phone' && !S.inVR) {
+      splashEl.classList.remove('on');
+      vrEl.classList.add('on');
+      resize();
+    } else if (s === 'idle' && !S.inVR && !splashEl.classList.contains('on')) {
+      vrEl.classList.remove('on');
+      splashEl.classList.add('on');
+    }
+    /* Fine del countdown: il re-zero e' appena avvenuto (riuscito o no), e
+       il giocatore guarda davanti a se'. */
+    if (s === 'live') fissaAvantiSpada('countdown');
+  });
+  /* Ricentraggi successivi: gesto con la lama o doppio tap. Il re-zero del
+     countdown manda anch'esso 'recentered', ed e' innocuo rifarlo. */
+  SaberBLE.addEventListener('recentered', function (e) {
+    if (e.detail.fonte !== 'rezero') fissaAvantiSpada(e.detail.fonte);
+  });
+  SaberBLE.onPacket(logImuPacchetto);
+  sessAggancia();
+
+  /* Il gioco: parte a fine countdown (stato 'live') e si ferma quando la
+     spada viene disconnessa o si esce dalla VR (stato 'idle'). */
+  GIOCO.init({
+    scene: scene, canvas: document.getElementById('game'),
+    cfg: function () { return S.cfg; },
+    dimensioni: function () {
+      return { W: S.W, H: S.H, stereo: S.cfg.stereo_mode === 1, shift: S.cfg.stereo_shift_px, dpr: pixelRatio() };
+    },
+    impostaLama: impostaLama, lamaSegmento: lamaSegmento,
+    azimutTesta: azimutTesta, azimutLamaVista: azimutLamaVista, pitchTesta: pitchTesta,
+    /* partita finita dal game over: splash, spada scollegata (e quindi fuori
+       dalla battaglia, lama spenta) */
+    esci: esciVR,
+    evento: sessEvt
+  });
+  SaberBLE.addEventListener('state', function (e) {
+    if (e.detail.stato === 'live') GIOCO.avvia();
+    else if (e.detail.stato === 'idle' || e.detail.stato === 'disconnected') GIOCO.ferma();
+  });
+  /* Il gesto di ricentraggio scatta solo con la lama verso il centro della
+     VISTA: e' il Trainer a sapere dove guarda la testa. */
+  SaberBLE.setAzimutLamaVista(azimutLamaVista);
+
+  /* index.html?replay=logs/session_....jsonl rigioca una sessione registrata
+     (test/replay_sessione.js). Va saputo PRIMA di leggere la config, perche'
+     un replay non deve aprire una registrazione di se stesso. */
+  S.replay = new URLSearchParams(location.search).get('replay');
+
+  /* vr3dsaber_web: un salvataggio da un configuratore aperto in un'altra
+     scheda o finestra arriva subito, senza aspettare refresh_poll_sec. */
+  WebStore.onConfigCambiata(function () { loadConfig('configuratore'); });
+
+  /* Service worker: la pagina, i js, gli mp3 e three.js restano sul
+     telefono e l'app parte anche senza rete. Solo in contesto sicuro (https
+     o localhost), che e' comunque quello che serve a sensori e BLE. */
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register('sw.js').catch(function (e) {
+      console.warn('[sw] registrazione fallita: ' + ((e && e.message) || e));
+    });
+  }
+
+  loadConfig('avvio').then(function () {
+    /* nella schermata iniziale solo se qualcosa non va; lo stato completo e'
+       nel pannello di debug */
+    if (S.cfgWarn.length) nota('configurazione: ' + S.cfgWarn.length + ' avvisi, vedi console');
+    if (S.replay) {
+      import('./test/replay_sessione.js?t=' + Date.now())
+        .then(function () { return REPLAY.avvia(S.replay); })
+        .catch(function (e) { nota('<b>replay non avviato</b>: ' + ((e && e.message) || e)); });
+    }
+  });
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

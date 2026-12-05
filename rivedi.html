@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex, notranslate">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#04070d">
+<title>Rivedi partita - Lightsaber 3D Trainer</title>
+<!-- ==========================================================================
+     rivedi.html - rivedere una partita registrata (session_log=1) come un
+     filmato, e analizzarla.
+
+     NON e' il replay di test/replay_sessione.js. Quello ridà i dati grezzi al
+     codice vero e controlla che faccia le stesse cose (serve a chi modifica il
+     codice, va solo a 1x). Questo legge quello che la registrazione dice che
+     e' SUCCESSO - testa, lama, nemici, colpi, eventi - e lo mostra: si puo'
+     fermare, rallentare, tornare indietro, guardare dall'alto.
+
+     Da dove legge (identico in vr3dsaber e vr3dsaber_web):
+       rivedi.html?idb=<sid>          registrazione del telefono (vr3dsaber_web)
+       rivedi.html?file=logs/x.jsonl  file accanto alla pagina (vr3dsaber)
+       senza parametri                elenco (IndexedDB o cartella logs/ del
+                                      server) oppure un file scelto o trascinato
+
+     Cosa serve nella registrazione: i record 'frame' (testa, lama) e 'evt'.
+     Dal 2026-10-01 i frame hanno anche lm (lama nella scena) e gi (nemici,
+     colpi, livello, vite, punti): senza, nemici e proiettili non si vedono e
+     la lama e' ricostruita in modo approssimato.
+     ========================================================================== -->
+<style>
+:root {
+  --bg:#04070d; --pannello:#0a141f; --bordo:#1d3a4e; --testo:#cfe8f5; --tenue:#6f9db5;
+  --accento:#5be9ff; --verde:#49f08a; --giallo:#ffc247; --rosso:#ff5a4a; --blu:#5aa0ff;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body { height:100%; background:var(--bg); color:var(--testo);
+  font-family:'Trebuchet MS',Verdana,sans-serif; font-size:13px; }
+body { display:flex; flex-direction:column; overflow:hidden; }
+button, select { font-family:inherit; font-size:12px; color:#dff6ff; background:rgba(16,54,80,.6);
+  border:1px solid #2f7fa8; border-radius:6px; padding:6px 10px; cursor:pointer; }
+button:disabled { opacity:.35; cursor:default; }
+button.on { background:#0e4a63; border-color:var(--accento); }
+a { color:#8fd6f5; }
+code { color:#ffe9a8; font-family:ui-monospace,Consolas,monospace; }
+
+#barra { display:flex; gap:8px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--bordo);
+  flex-wrap:wrap; background:var(--pannello); }
+#barra h1 { font-size:14px; letter-spacing:.16em; color:#eafcff; text-shadow:0 0 6px var(--accento); margin-right:6px; }
+#barra .indietro { text-decoration:none; font-size:12px; letter-spacing:.12em; padding:5px 11px;
+  border:1px solid #2bb6ff66; border-radius:999px; }
+#nomeFile { color:var(--tenue); font-size:11px; flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+#corpo { flex:1 1 auto; display:flex; min-height:0; }
+#vista { position:relative; flex:1 1 auto; min-width:0; }
+#gl { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+#hud { position:absolute; left:8px; top:8px; pointer-events:none; font:12px/1.5 ui-monospace,Consolas,monospace;
+  background:rgba(4,10,16,.72); border:1px solid var(--bordo); border-radius:6px; padding:6px 9px; }
+#hud b { color:#eafcff; }
+#viste { position:absolute; right:8px; top:8px; display:flex; gap:6px; }
+#avvisoVista { position:absolute; left:50%; bottom:10px; transform:translateX(-50%); font-size:11px;
+  color:#ffd9b0; background:rgba(20,10,0,.75); border:1px solid #ffb46b; border-radius:4px; padding:4px 8px; display:none; }
+#flash { position:absolute; inset:0; pointer-events:none; box-shadow:inset 0 0 0 0 rgba(255,40,30,0); transition:box-shadow .15s; }
+
+#lato { width:340px; flex:0 0 340px; border-left:1px solid var(--bordo); background:var(--pannello);
+  display:flex; flex-direction:column; min-height:0; }
+#schede { display:flex; border-bottom:1px solid var(--bordo); }
+#schede button { flex:1; border:none; border-radius:0; background:transparent; padding:9px 4px; letter-spacing:.1em; }
+#schede button.on { background:#0e2b3d; color:var(--accento); }
+.scheda { flex:1 1 auto; overflow:auto; padding:10px; display:none; }
+.scheda.on { display:block; }
+.ev { padding:4px 6px; border-radius:4px; cursor:pointer; border-left:3px solid transparent; margin-bottom:2px; font-size:12px; }
+.ev:hover { background:#11283a; }
+.ev.attuale { background:#123247; }
+.ev .t { color:var(--tenue); font-family:ui-monospace,Consolas,monospace; margin-right:6px; }
+.ev.colpo { border-left-color:var(--verde); } .ev.mancato { border-left-color:var(--giallo); }
+.ev.danno { border-left-color:var(--rosso); } .ev.livello { border-left-color:#fff; }
+.ev.ricentro { border-left-color:var(--blu); } .ev.altro { border-left-color:#3c5a6e; }
+.ev.roll { border-left-color:#c76bff; }
+.dett { color:var(--tenue); font-size:11px; }
+h3 { font-size:12px; letter-spacing:.14em; color:#8fe6ff; margin:12px 0 6px; }
+h3:first-child { margin-top:0; }
+table { width:100%; border-collapse:collapse; font-size:12px; }
+td, th { padding:3px 4px; border-bottom:1px solid #15283a; text-align:right; }
+td:first-child, th:first-child { text-align:left; color:var(--tenue); }
+th { color:#8fe6ff; font-weight:400; }
+.nota { color:var(--tenue); font-size:11px; line-height:1.5; margin:6px 0; }
+.rosso { color:var(--rosso); } .giallo { color:var(--giallo); } .verde { color:var(--verde); }
+
+#comandi { border-top:1px solid var(--bordo); background:var(--pannello); padding:8px 10px; }
+#riga1 { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+#tempo { font:12px ui-monospace,Consolas,monospace; min-width:110px; }
+#linea { width:100%; height:44px; display:block; margin-top:6px; cursor:pointer; touch-action:none; }
+.spazio { flex:1 1 auto; }
+
+#scelta { position:fixed; inset:0; background:rgba(4,7,13,.96); z-index:20; display:none; overflow:auto; padding:24px 16px; }
+#scelta .riquadro { max-width:620px; margin:0 auto; }
+#scelta h2 { font-size:17px; letter-spacing:.14em; color:#eafcff; margin-bottom:10px; }
+#elenco .voce { padding:9px 10px; border:1px solid var(--bordo); border-radius:6px; margin-bottom:6px; cursor:pointer; }
+#elenco .voce:hover { background:#11283a; }
+#caricamento { position:fixed; inset:0; display:none; align-items:center; justify-content:center; z-index:30;
+  background:rgba(4,7,13,.85); font-size:14px; letter-spacing:.1em; }
+#trascina { position:fixed; inset:0; display:none; align-items:center; justify-content:center; z-index:40;
+  background:rgba(14,74,99,.85); font-size:18px; letter-spacing:.2em; pointer-events:none; }
+
+@media (max-width: 760px) {
+  #corpo { flex-direction:column; }
+  #vista { flex:1 1 55%; }
+  #lato { width:auto; flex:1 1 45%; border-left:none; border-top:1px solid var(--bordo); }
+}
+</style>
+</head>
+<body>
+
+<div id="barra">
+  <a class="indietro" href="index.html">&#8592; ALLENAMENTO</a>
+  <h1>RIVEDI PARTITA</h1>
+  <span id="nomeFile">nessuna registrazione</span>
+  <button id="bApri">APRI...</button>
+  <input type="file" id="fApri" accept=".jsonl,.json,.txt,application/x-ndjson" hidden>
+</div>
+
+<div id="corpo">
+  <div id="vista">
+    <canvas id="gl"></canvas>
+    <div id="flash"></div>
+    <div id="hud"></div>
+    <div id="viste">
+      <button data-vista="occhi" class="on" title="quello che vedeva il giocatore">OCCHI</button>
+      <button data-vista="alto" title="dall'alto, avanti in su">ALTO</button>
+      <button data-vista="libera" title="trascina per girare, rotella o pizzico per lo zoom">LIBERA</button>
+    </div>
+    <div id="avvisoVista"></div>
+  </div>
+  <div id="lato">
+    <div id="schede">
+      <button data-scheda="eventi" class="on">EVENTI</button>
+      <button data-scheda="analisi">ANALISI</button>
+      <button data-scheda="info">INFO</button>
+    </div>
+    <div class="scheda on" id="sEventi"></div>
+    <div class="scheda" id="sAnalisi"></div>
+    <div class="scheda" id="sInfo"></div>
+  </div>
+</div>
+
+<div id="comandi">
+  <div id="riga1">
+    <button id="bInizio" title="all'inizio">&#9198;</button>
+    <button id="bIndFot" title="fotogramma precedente (freccia sinistra)">&#9664;|</button>
+    <button id="bPlay" title="play / pausa (spazio)">&#9654;</button>
+    <button id="bAvFot" title="fotogramma successivo (freccia destra)">|&#9654;</button>
+    <select id="velocita" title="velocita'">
+      <option value="0.1">0.1x</option><option value="0.25">0.25x</option><option value="0.5">0.5x</option>
+      <option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option>
+    </select>
+    <span id="tempo">0.0 / 0.0 s</span>
+    <span class="spazio"></span>
+    <select id="filtro" title="a quali eventi saltare">
+      <option value="danno">danni</option><option value="mancato">mancati</option>
+      <option value="colpo">colpi</option><option value="livello">livelli</option>
+      <option value="ricentro">ricentraggi</option><option value="roll">roll</option><option value="tutti">tutti</option>
+    </select>
+    <button id="bEvPrec" title="evento precedente (P)">&#8676; evento</button>
+    <button id="bEvSucc" title="evento successivo (N)">evento &#8677;</button>
+  </div>
+  <canvas id="linea"></canvas>
+</div>
+
+<div id="scelta"><div class="riquadro">
+  <h2>QUALE PARTITA?</h2>
+  <p class="nota">Le registrazioni si accendono con <code>session_log=1</code> nella
+  configurazione. Quelle registrate dal 1 ottobre 2026 mostrano anche nemici e
+  proiettili; le precedenti solo testa, lama ed eventi.</p>
+  <div id="elenco"></div>
+  <p style="margin-top:12px"><button id="bApri2">SCEGLI UN FILE .jsonl</button>
+  <span class="nota">&nbsp;oppure trascinalo qui</span></p>
+</div></div>
+<div id="caricamento">lettura...</div>
+<div id="trascina">LASCIA IL FILE QUI</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>window.THREE || document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>');</script>
+<script>
+'use strict';
+
+/* ==========================================================================
+   1. LETTURA
+   ========================================================================== */
+var D = {};          /* la partita: meta, fotogrammi, eventi, velocita' della lama */
+var $ = function (s) { return document.querySelector(s); };
+
+function caricaScript(src) {
+  return new Promise(function (ok, ko) {
+    var s = document.createElement('script');
+    s.src = src; s.onload = ok; s.onerror = function () { ko(new Error(src + ' non trovato')); };
+    document.head.appendChild(s);
+  });
+}
+
+function mostraCaricamento(t) { var c = $('#caricamento'); c.textContent = t || ''; c.style.display = t ? 'flex' : 'none'; }
+
+/* Una riga per record. Le notifiche grezze ('ble') e gli eventi del telefono
+   ('ori') sono la parte piu' grossa e qui non servono: si scartano senza
+   parsarle. Dai 'pkt' si tiene solo la velocita' angolare della lama. */
+function analizza(testo, nome) {
+  var righe = testo.split('\n');
+  var meta = null, frame = [], evt = [], dps = [], illeggibili = 0;
+  for (var i = 0; i < righe.length; i++) {
+    var l = righe[i];
+    if (l.length < 10) continue;
+    var k = l.indexOf('"k":"');
+    if (k < 0) continue;
+    var tipo = l.substr(k + 5, 4);
+    if (tipo !== 'fram' && tipo !== 'evt"' && tipo !== 'meta' && tipo !== 'pkt"') continue;
+    var r;
+    try { r = JSON.parse(l); } catch (e) { illeggibili++; continue; }
+    if (r.k === 'frame') frame.push(r);
+    else if (r.k === 'evt') evt.push(r);
+    else if (r.k === 'meta') { if (!meta) meta = r; }
+    else if (r.k === 'pkt' && r.g) dps.push([r.t, Math.sqrt(r.g[0] * r.g[0] + r.g[1] * r.g[1] + r.g[2] * r.g[2])]);
+  }
+  frame.sort(function (a, b) { return a.t - b.t; });
+  evt.sort(function (a, b) { return a.t - b.t; });
+  if (!frame.length) throw new Error('nessun fotogramma: in questa registrazione non si e\' entrati in VR');
+  var d = { nome: nome, meta: meta || {}, cfg: (meta && meta.cfg) || {}, frame: frame, evt: evt, dps: dps,
+            illeggibili: illeggibili, t0: frame[0].t, t1: frame[frame.length - 1].t };
+  d.completa = frame.some(function (f) { return !!f.gi; });
+  d.conLama = frame.some(function (f) { return !!f.lm; });
+  /* tipo di ogni nemico dal suo id, dagli eventi 'nemico' */
+  d.tipi = {};
+  evt.forEach(function (e) { if (e.e === 'gioco_nemico' && e.id) d.tipi[e.id] = e.tipo; });
+  /* gli eventi che contano, gia' classificati, per la linea del tempo e l'elenco */
+  d.eventi = [];
+  evt.forEach(function (e) {
+    var c = classifica(e);
+    if (c) d.eventi.push({ t: e.t, cl: c.cl, testo: c.testo, dett: c.dett || '', e: e });
+  });
+  d.livelli = periodiLivello(d);
+  return d;
+}
+
+function classifica(e) {
+  switch (e.e) {
+    case 'gioco_colpo':
+      return { cl: 'colpo', testo: (e.pieno ? 'COLPO PIENO' : 'colpo di striscio') + ' ' + (e.tipo || ''),
+               dett: e.dps + ' dps' + (e.combo > 1 ? ', combo ' + e.combo : '') };
+    case 'gioco_mancato':
+      return { cl: 'mancato', testo: 'MANCATO ' + (e.tipo || '') + ' - ' + causaMancato(e),
+               dett: e.dps + ' dps, a ' + e.d_cm + ' cm' + (e.oltre_cm > 0 ? ' (' + e.oltre_cm + ' oltre la punta)' : '') +
+                     ', ' + (e.sopra_cm > 0 ? e.sopra_cm + ' cm sopra' : -e.sopra_cm + ' cm sotto') +
+                     ', ' + Math.abs(e.vista) + ' gradi ' + (e.vista >= 0 ? 'a destra' : 'a sinistra') + ' della vista' +
+                     (e.aPortata ? '' : ', non ancora a portata') };
+    case 'gioco_danno':
+      var da = e.da || {};
+      return { cl: 'danno', testo: 'DANNO - restano ' + e.vite + ' vite',
+               dett: (da.tipo || '?') + ' da ' + Math.abs(da.vista || 0) + ' gradi ' + ((da.vista || 0) >= 0 ? 'a destra' : 'a sinistra') +
+                     (Math.abs(da.vista || 0) > 45 ? ' (FUORI VISTA)' : '') +
+                     (da.aPortata_s != null ? ', a portata da ' + da.aPortata_s + ' s' : '') +
+                     (da.minLama_cm != null ? ', lama passata a ' + da.minLama_cm + ' cm' : ', lama mai vicina') +
+                     (da.mancati ? ', ' + da.mancati + ' fendenti mancati' : '') };
+    case 'gioco_stato':
+      if (['gioco', 'livello_ok', 'gameover', 'ondata', 'riallinea', 'rito'].indexOf(e.stato) < 0) return null;
+      var nomi = { gioco: 'LIVELLO ' + e.livello + ' - via', livello_ok: 'LIVELLO ' + e.livello + ' COMPLETATO',
+                   gameover: 'GAME OVER', ondata: 'pausa fra le ondate', riallinea: 'riallineamento forzato', rito: 'rito di partenza' };
+      return { cl: 'livello', testo: nomi[e.stato], dett: e.punti + ' punti, ' + e.vite + ' vite' };
+    case 'recentered':
+      if (e.fonte === 'rezero') return null;
+      return { cl: 'ricentro', testo: 'ricentraggio (' + e.fonte + ')' };
+    case 'gioco_tiro': return { cl: 'altro', testo: 'il tiratore spara', dett: 'da ' + e.rel + ' gradi' };
+    case 'gioco_deviato': return { cl: 'colpo', testo: 'proiettile deviato' };
+    case 'gioco_scudo': return { cl: 'colpo', testo: 'scudo rotto' };
+    case 'gioco_onda': return { cl: 'colpo', testo: 'ONDA D\'URTO' };
+    case 'gioco_roll_non_riconosciuto':
+      return { cl: 'roll', testo: 'ROLL NON RICONOSCIUTO ' + (e.fonte === 'app' ? 'dall\'app' : 'dalla spada') +
+               ' - ' + e.dps + ' dps' + (e.verso ? ' ' + e.verso : ''),
+               dett: 'laterale ' + e.laterale + ' dps, ' + e.ms + ' ms' + (e.soglia ? ', soglia ' + e.soglia + ' dps' : '') +
+                     (e.carica ? ', energia carica: niente onda' : '') };
+    case 'gioco_roll_riconosciuto':
+      return { cl: 'roll', testo: 'roll riconosciuto ' + (e.fonte === 'app' ? 'dall\'app' : 'dalla spada') +
+               ' - ' + e.dps + ' dps' + (e.verso ? ' ' + e.verso : ''),
+               dett: 'laterale ' + e.laterale + ' dps, ' + e.ms + ' ms' + (e.soglia ? ', soglia ' + e.soglia + ' dps' : '') };
+    case 'roll_calib':
+      return { cl: 'roll', testo: 'calibrazione dei roll',
+               dett: ['orario', 'antiorario'].map(function (v) {
+                 return v + ' ' + (e[v] ? e[v].rolls.map(function (r) { return r.dps; }).join('/') + ' dps' : '-');
+               }).join(', ') };
+    case 'gioco_onda_bloccata':
+      return { cl: 'altro', testo: 'roll ignorato: onda d\'urto bloccata',
+               dett: 'fendente ' + e.ms_dal_fendente + ' ms prima (blocco ' + e.blocco_ms + ' ms)' };
+    case 'gioco_correzione':
+      /* ogni pochi secondi, quasi sempre di zero gradi: in elenco solo quelle
+         che spostano davvero qualcosa */
+      if (Math.abs(e.gradi || 0) < 1) return null;
+      return { cl: 'ricentro', testo: 'correzione morbida della deriva', dett: e.gradi + ' gradi' };
+    case 'risoluzione': return { cl: 'altro', testo: 'risoluzione ' + e.da + ' -> ' + e.a, dett: e.fps + ' fps (' + e.motivo + ')' };
+  }
+  return null;
+}
+
+/* Perche' un fendente e' andato a vuoto, in parole. Le soglie sono quelle
+   che servono a leggere la partita, non quelle del gioco. */
+function causaMancato(e) {
+  if (e.oltre_cm > 5) return 'troppo corto';
+  if (e.sopra_cm > 15) return 'nemico piu\' in alto';
+  if (e.sopra_cm < -15) return 'nemico piu\' in basso';
+  if (e.aPortata === false) return 'troppo presto';
+  return 'di lato';
+}
+
+/* Livelli: dal 'gioco' di un livello alla sua fine (livello_ok, gameover o
+   fine della registrazione). Le pause fra le ondate sono dentro. */
+function periodiLivello(d) {
+  var out = [], cur = null;
+  d.evt.forEach(function (e) {
+    if (e.e !== 'gioco_stato') return;
+    if (e.stato === 'gioco' && (!cur || cur.livello !== e.livello)) {
+      if (cur) { cur.t1 = e.t; out.push(cur); }
+      cur = { livello: e.livello, t0: e.t, t1: null, fine: '' };
+    } else if (cur && (e.stato === 'livello_ok' || e.stato === 'gameover' || e.stato === 'spento')) {
+      cur.t1 = e.t; cur.fine = e.stato; out.push(cur); cur = null;
+    }
+  });
+  if (cur) { cur.t1 = d.t1; cur.fine = 'fine registrazione'; out.push(cur); }
+  return out;
+}
+
+function caricaTesto(testo, nome) {
+  mostraCaricamento('analisi della partita...');
+  setTimeout(function () {
+    try {
+      D = analizza(testo, nome);
+      $('#scelta').style.display = 'none';
+      pronta();
+    } catch (e) {
+      alert('Non riesco a leggere ' + nome + ': ' + e.message);
+      apriScelta();
+    }
+    mostraCaricamento('');
+  }, 30);
+}
+
+function daIdb(sid) {
+  mostraCaricamento('lettura dal telefono...');
+  return caricaScript('js/web/store.js').then(function () {
+    return Promise.all([WebStore.info(sid), WebStore.testo(sid)]);
+  }).then(function (r) { caricaTesto(r[1], (r[0] && r[0].nome) || sid); })
+    .catch(function (e) { mostraCaricamento(''); alert(e.message); apriScelta(); });
+}
+
+function daUrl(url) {
+  mostraCaricamento('lettura di ' + url + '...');
+  return fetch(url, { cache: 'no-store' }).then(function (r) {
+    if (!r.ok) throw new Error(url + ': HTTP ' + r.status);
+    return r.text();
+  }).then(function (t) { caricaTesto(t, url.split('/').pop()); })
+    .catch(function (e) { mostraCaricamento(''); alert(e.message); apriScelta(); });
+}
+
+function daFile(f) {
+  mostraCaricamento('lettura di ' + f.name + '...');
+  f.text().then(function (t) { caricaTesto(t, f.name); });
+}
+
+/* Elenco: registrazioni del telefono (vr3dsaber_web) o cartella logs/ del
+   server (vr3dsaber). Prima l'una, se non c'e' l'altra. */
+function apriScelta() {
+  pausa();
+  $('#scelta').style.display = 'block';
+  var el = $('#elenco');
+  el.innerHTML = '<p class="nota">cerco le registrazioni...</p>';
+  caricaScript('js/web/store.js').then(function () {
+    return WebStore.elenco().then(function (l) {
+      return l.filter(function (f) { return f.tipo === 'log_session'; }).map(function (f) {
+        return { nome: f.nome, dett: new Date(f.creato).toLocaleString() + ' - ' + Math.round(f.byte / 1024) + ' KB' +
+                 (f.riassunto ? ' - ' + f.riassunto : ''), apri: function () { daIdb(f.sid); } };
+      });
+    });
+  }).catch(function () {
+    return fetch('logs/', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (html) {
+      var nomi = [];
+      html.replace(/href="([^"]*session_[^"]*\.jsonl)"/g, function (_, h) { nomi.push(decodeURIComponent(h)); });
+      nomi.sort().reverse();
+      return nomi.map(function (n) { return { nome: n, dett: 'logs/' + n, apri: function () { daUrl('logs/' + n); } }; });
+    }).catch(function () { return []; });
+  }).then(function (voci) {
+    el.innerHTML = '';
+    if (!voci.length) { el.innerHTML = '<p class="nota">Nessuna registrazione trovata qui: scegli un file.</p>'; return; }
+    voci.forEach(function (v) {
+      var d = document.createElement('div');
+      d.className = 'voce';
+      d.innerHTML = '<b></b><div class="dett"></div>';
+      d.querySelector('b').textContent = v.nome;
+      d.querySelector('.dett').textContent = v.dett;
+      d.addEventListener('click', v.apri);
+      el.appendChild(d);
+    });
+  });
+}
+
+/* ==========================================================================
+   2. SCENA
+   ========================================================================== */
+var T = window.THREE;
+var renderer, scena, cam, camOcchi;
+var vista = 'occhi';
+var orbita = { yaw: 0.6, pitch: 0.55, dist: 7 };
+var gTesta, gCono, gLama, gAlone, gScia, gruppoNemici, gruppoColpi, gLineaMancato;
+var mesh = {};          /* id nemico -> gruppo three */
+var meshColpi = [];
+var COLORI_TIPO = { base: 0xff6a3c, veloce: 0xffd23c, corazzato: 0x5aa0ff, tiratore: 0xc76bff };
+
+function preparaScena() {
+  var cv = $('#gl');
+  renderer = new T.WebGLRenderer({ canvas: cv, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  scena = new T.Scene();
+  scena.background = new T.Color(0x05090f);
+  scena.fog = new T.Fog(0x05090f, 14, 40);
+  scena.add(new T.HemisphereLight(0xbfe6ff, 0x101820, 0.9));
+  var sole = new T.DirectionalLight(0xffffff, 0.6); sole.position.set(3, 8, 2); scena.add(sole);
+
+  /* pavimento con cerchi a 1..6 m dal giocatore */
+  var pav = -1.5;
+  var griglia = new T.GridHelper(30, 30, 0x1d3a4e, 0x10202c); griglia.position.y = pav; scena.add(griglia);
+  for (var r = 1; r <= 6; r++) {
+    var cerchio = new T.Mesh(new T.RingGeometry(r - 0.01, r + 0.01, 96),
+      new T.MeshBasicMaterial({ color: r === 2 ? 0x2b6f8f : 0x16384a, side: T.DoubleSide }));
+    cerchio.rotation.x = -Math.PI / 2; cerchio.position.y = pav + 0.001; scena.add(cerchio);
+  }
+  /* "avanti" all'inizio della partita: -Z */
+  var freccia = new T.ArrowHelper(new T.Vector3(0, 0, -1), new T.Vector3(0, pav + 0.01, -0.3), 1.2, 0x2b6f8f, 0.25, 0.15);
+  scena.add(freccia);
+
+  /* il giocatore: corpo, testa e cono della vista */
+  var corpo = new T.Mesh(new T.CylinderGeometry(0.16, 0.2, 1.2, 16), new T.MeshLambertMaterial({ color: 0x24465c }));
+  corpo.position.y = -0.85; scena.add(corpo);
+  gTesta = new T.Group(); scena.add(gTesta);
+  gTesta.add(new T.Mesh(new T.SphereGeometry(0.12, 20, 14), new T.MeshLambertMaterial({ color: 0x3d7a9c })));
+  gCono = new T.Mesh(new T.ConeGeometry(0.9, 2.2, 4, 1, true),
+    new T.MeshBasicMaterial({ color: 0x5be9ff, transparent: true, opacity: 0.08, side: T.DoubleSide, depthWrite: false }));
+  gCono.rotation.x = Math.PI / 2; gCono.position.z = -1.1; gTesta.add(gCono);
+
+  /* la lama: cilindro orientato fra base e punta, alone, scia */
+  var colLama = new T.Color(D.cfg.lightsaber_color || '#5be9ff');
+  gLama = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, 1, 8), new T.MeshBasicMaterial({ color: 0xffffff }));
+  gAlone = new T.Mesh(new T.CylinderGeometry(0.035, 0.035, 1, 10),
+    new T.MeshBasicMaterial({ color: colLama, transparent: true, opacity: 0.45, depthWrite: false }));
+  scena.add(gLama); scena.add(gAlone);
+  gScia = new T.Mesh(new T.BufferGeometry(),
+    new T.MeshBasicMaterial({ color: colLama, transparent: true, opacity: 0.25, side: T.DoubleSide, depthWrite: false }));
+  scena.add(gScia);
+
+  gruppoNemici = new T.Group(); scena.add(gruppoNemici);
+  gruppoColpi = new T.Group(); scena.add(gruppoColpi);
+  gLineaMancato = new T.Line(new T.BufferGeometry(), new T.LineDashedMaterial({ color: 0xffc247, dashSize: 0.08, gapSize: 0.05 }));
+  gLineaMancato.visible = false; scena.add(gLineaMancato);
+
+  camOcchi = new T.PerspectiveCamera(D.cfg.fov_deg || 90, 1, 0.01, 200);
+  cam = new T.PerspectiveCamera(50, 1, 0.05, 200);
+  ridimensiona();
+}
+
+function ridimensiona() {
+  if (!renderer) return;
+  var el = $('#vista'), w = el.clientWidth, h = el.clientHeight;
+  renderer.setSize(w, h, false);
+  camOcchi.aspect = cam.aspect = w / Math.max(1, h);
+  camOcchi.updateProjectionMatrix(); cam.updateProjectionMatrix();
+  disegnaLinea();
+  disegna();
+}
+window.addEventListener('resize', ridimensiona);
+
+function nemicoMesh(id) {
+  var m = mesh[id];
+  if (m) return m;
+  var tipo = D.tipi[id] || 'base';
+  m = new T.Group();
+  var mat = new T.MeshLambertMaterial({ color: COLORI_TIPO[tipo] || 0xff6a3c, emissive: 0x000000 });
+  var corpo = new T.Mesh(new T.IcosahedronGeometry(tipo === 'corazzato' ? 0.24 : 0.2, 1), mat);
+  m.add(corpo);
+  var scudo = new T.Mesh(new T.TorusGeometry(0.32, 0.025, 8, 32), new T.MeshBasicMaterial({ color: 0x7fb8ff }));
+  m.add(scudo);
+  var portata = new T.Mesh(new T.RingGeometry(0.27, 0.3, 32), new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide }));
+  m.add(portata);
+  m.userData = { corpo: corpo, mat: mat, scudo: scudo, portata: portata, tipo: tipo };
+  gruppoNemici.add(m);
+  mesh[id] = m;
+  return m;
+}
+
+/* ==========================================================================
+   3. TEMPO E RIPRODUZIONE
+   ========================================================================== */
+var ora = 0;          /* tempo attuale, ms dall'inizio dei fotogrammi */
+var gioca = false, ultimoRaf = 0;
+
+function indiceFrame(tAss) {
+  var f = D.frame, lo = 0, hi = f.length - 1;
+  if (tAss <= f[0].t) return 0;
+  while (lo < hi) { var m = (lo + hi + 1) >> 1; if (f[m].t <= tAss) lo = m; else hi = m - 1; }
+  return lo;
+}
+
+function dpsA(tAss) {
+  var a = D.dps, lo = 0, hi = a.length - 1;
+  if (!a.length || tAss < a[0][0]) return 0;
+  while (lo < hi) { var m = (lo + hi + 1) >> 1; if (a[m][0] <= tAss) lo = m; else hi = m - 1; }
+  return a[lo][1];
+}
+
+function vai(ms) {
+  ora = Math.max(0, Math.min(D.t1 - D.t0, ms));
+  disegna();
+}
+
+/* Un timer e non requestAnimationFrame: rAF si ferma del tutto quando la
+   pagina non e' visibile, il timer al massimo rallenta. Il tempo avanza di
+   quanto e' passato davvero, quindi la velocita' resta giusta. */
+function play() {
+  if (ora >= D.t1 - D.t0) ora = 0;
+  gioca = true; $('#bPlay').innerHTML = '&#10074;&#10074;';
+  ultimoRaf = performance.now();
+  setTimeout(ciclo, 16);
+}
+function pausa() { gioca = false; if ($('#bPlay')) $('#bPlay').innerHTML = '&#9654;'; }
+
+function ciclo() {
+  if (!gioca) return;
+  var t = performance.now();
+  ora += (t - ultimoRaf) * parseFloat($('#velocita').value);
+  ultimoRaf = t;
+  if (ora >= D.t1 - D.t0) { ora = D.t1 - D.t0; pausa(); }
+  disegna();
+  if (gioca) setTimeout(ciclo, 16);
+}
+
+function passoFrame(dir) {
+  pausa();
+  var i = indiceFrame(D.t0 + ora) + dir;
+  i = Math.max(0, Math.min(D.frame.length - 1, i));
+  vai(D.frame[i].t - D.t0);
+}
+
+function saltaEvento(dir) {
+  pausa();
+  var f = $('#filtro').value, tAss = D.t0 + ora;
+  var ev = D.eventi.filter(function (e) { return f === 'tutti' || e.cl === f; });
+  var scelto = null;
+  if (dir > 0) { for (var i = 0; i < ev.length; i++) if (ev[i].t > tAss + 1600) { scelto = ev[i]; break; } }
+  else { for (var j = ev.length - 1; j >= 0; j--) if (ev[j].t < tAss + 1400) { scelto = ev[j]; break; } }
+  /* si arriva 1.5 s PRIMA: si vede come ci si e' arrivati */
+  if (scelto) vai(scelto.t - D.t0 - 1500);
+}
+
+/* ==========================================================================
+   4. DISEGNO DI UN ISTANTE
+   ========================================================================== */
+var vA = new T.Vector3(), vB = new T.Vector3(), vD = new T.Vector3(), qT = new T.Quaternion(), qS = new T.Quaternion();
+var SU = new T.Vector3(0, 1, 0);
+
+/* Lama nella scena. Con lm (dal 2026-10-01) e' quella esatta; prima si
+   ricostruisce dalla direzione vista dagli occhi, con l'impugnatura in un
+   punto davanti al petto: la direzione e' giusta, la posizione no. */
+function lamaDi(f, a, b) {
+  if (f.lm) {
+    a.set(f.lm[0] / 100, f.lm[1] / 100, f.lm[2] / 100);
+    b.set(f.lm[3] / 100, f.lm[4] / 100, f.lm[5] / 100);
+    return true;
+  }
+  if (!f.viva || !f.lama || !f.testa) return false;
+  qT.set(f.testa[0], f.testa[1], f.testa[2], f.testa[3]);
+  vD.set(f.lama[0], f.lama[1], f.lama[2]).applyQuaternion(qT).normalize();
+  a.set(0.12, -0.35, -0.55).applyQuaternion(qT);
+  b.copy(a).addScaledVector(vD, 0.85);
+  return true;
+}
+
+function posaCilindro(m, a, b) {
+  vD.subVectors(b, a);
+  var L = vD.length();
+  if (L < 1e-4) { m.visible = false; return; }
+  m.visible = true;
+  m.position.copy(a).addScaledVector(vD, 0.5);
+  m.scale.set(1, L, 1);
+  m.quaternion.setFromUnitVectors(SU, vD.normalize());
+}
+
+function aggiornaScia(i) {
+  /* gli ultimi 220 ms di lama, come una striscia: si vede il fendente */
+  var f = D.frame, tFine = f[i].t, pos = [];
+  for (var k = i; k >= 0 && tFine - f[k].t <= 220; k--) {
+    if (!lamaDi(f[k], vA, vB)) break;
+    pos.push(vA.clone(), vB.clone());
+  }
+  var tri = [];
+  for (var j = 0; j + 3 < pos.length; j += 2) {
+    var a1 = pos[j], b1 = pos[j + 1], a2 = pos[j + 2], b2 = pos[j + 3];
+    tri.push(a1.x, a1.y, a1.z, b1.x, b1.y, b1.z, a2.x, a2.y, a2.z, b1.x, b1.y, b1.z, b2.x, b2.y, b2.z, a2.x, a2.y, a2.z);
+  }
+  gScia.geometry.dispose();
+  gScia.geometry = new T.BufferGeometry();
+  gScia.geometry.setAttribute('position', new T.Float32BufferAttribute(tri, 3));
+}
+
+function statoGiocoA(tAss, f) {
+  if (f && f.gi && f.gi.g) { var g = f.gi.g; return { livello: g[0], vite: g[1], punti: g[2], energia: g[3], combo: g[4], stato: g[5] }; }
+  /* registrazioni senza istantanea: dall'ultimo cambio di stato */
+  var s = null;
+  for (var i = 0; i < D.evt.length && D.evt[i].t <= tAss; i++) if (D.evt[i].e === 'gioco_stato') s = D.evt[i];
+  return s ? { livello: s.livello, vite: s.vite, punti: s.punti, stato: s.stato } : null;
+}
+
+function disegna() {
+  if (!renderer || !D.frame) return;
+  var tAss = D.t0 + ora, i = indiceFrame(tAss), f = D.frame[i];
+
+  if (f.testa) { qT.set(f.testa[0], f.testa[1], f.testa[2], f.testa[3]); gTesta.quaternion.copy(qT); }
+  var lama = lamaDi(f, vA, vB);
+  gLama.visible = gAlone.visible = lama;
+  if (lama) { posaCilindro(gLama, vA, vB); posaCilindro(gAlone, vA, vB); }
+  aggiornaScia(i);
+
+  /* nemici e proiettili dall'istantanea del fotogramma */
+  var visti = {};
+  if (f.gi) {
+    f.gi.n.forEach(function (n) {
+      var m = nemicoMesh(n[0]); visti[n[0]] = true;
+      m.visible = true;
+      m.position.set(n[1] / 100, n[2] / 100, n[3] / 100);
+      var u = m.userData;
+      u.scudo.visible = n[5] === 1;
+      u.portata.visible = n[6] === 1;
+      u.portata.lookAt(0, 0, 0);
+      u.scudo.lookAt(0, 0, 0);
+      var carica = n[4] === 2;
+      u.mat.emissive.setHex(carica ? 0xff1010 : (n[4] === 1 ? 0x331100 : 0x000000));
+      u.mat.emissiveIntensity = carica ? 0.6 + 0.4 * Math.sin(tAss / 70) : 1;
+      u.corpo.scale.setScalar(carica ? 1.12 : 1);
+    });
+    var c = f.gi.c || [];
+    while (meshColpi.length < c.length) {
+      var p = new T.Mesh(new T.SphereGeometry(0.07, 10, 8), new T.MeshBasicMaterial({ color: 0xff8a3c }));
+      gruppoColpi.add(p); meshColpi.push(p);
+    }
+    meshColpi.forEach(function (p, k) {
+      p.visible = k < c.length;
+      if (p.visible) { p.position.set(c[k][0] / 100, c[k][1] / 100, c[k][2] / 100); p.material.color.setHex(c[k][3] ? 0x9ff3ff : 0xff8a3c); }
+    });
+  } else {
+    meshColpi.forEach(function (p) { p.visible = false; });
+  }
+  Object.keys(mesh).forEach(function (id) { if (!visti[id]) mesh[id].visible = false; });
+
+  /* l'ultimo fendente a vuoto, per 0.8 s: dalla punta al nemico mancato */
+  gLineaMancato.visible = false;
+  for (var k = D.eventi.length - 1; k >= 0; k--) {
+    var ev = D.eventi[k];
+    if (ev.t > tAss) continue;
+    if (tAss - ev.t > 800) break;
+    if (ev.cl === 'mancato' && ev.e.id && mesh[ev.e.id] && mesh[ev.e.id].visible && lama) {
+      gLineaMancato.geometry.dispose();
+      gLineaMancato.geometry = new T.BufferGeometry().setFromPoints([vB.clone(), mesh[ev.e.id].position.clone()]);
+      gLineaMancato.computeLineDistances();
+      gLineaMancato.visible = true;
+      break;
+    }
+  }
+
+  /* lampo rosso sui danni */
+  var ultimoDanno = null;
+  for (var q = D.eventi.length - 1; q >= 0; q--) { if (D.eventi[q].t <= tAss) { if (D.eventi[q].cl === 'danno') { ultimoDanno = D.eventi[q]; break; } if (tAss - D.eventi[q].t > 600) break; } }
+  var forza = ultimoDanno ? Math.max(0, 1 - (tAss - ultimoDanno.t) / 600) : 0;
+  $('#flash').style.boxShadow = 'inset 0 0 ' + Math.round(120 * forza) + 'px ' + Math.round(40 * forza) + 'px rgba(255,40,30,' + (0.7 * forza).toFixed(2) + ')';
+
+  /* camera */
+  var c3;
+  if (vista === 'occhi') {
+    camOcchi.quaternion.copy(gTesta.quaternion); camOcchi.position.set(0, 0, 0);
+    gTesta.visible = false; c3 = camOcchi;
+  } else {
+    gTesta.visible = true;
+    if (vista === 'alto') { cam.position.set(0, 11, 0.001); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); }
+    else {
+      cam.up.set(0, 1, 0);
+      cam.position.set(Math.sin(orbita.yaw) * Math.cos(orbita.pitch) * orbita.dist,
+                       Math.sin(orbita.pitch) * orbita.dist,
+                       Math.cos(orbita.yaw) * Math.cos(orbita.pitch) * orbita.dist);
+      cam.lookAt(0, -0.3, -1);
+    }
+    c3 = cam;
+  }
+  renderer.render(scena, c3);
+
+  aggiornaHud(tAss, f);
+  aggiornaTempo();
+  segnaEventoAttuale(tAss);
+}
+
+function aggiornaHud(tAss, f) {
+  var g = statoGiocoA(tAss, f);
+  var dps = dpsA(tAss);
+  var t = [];
+  if (g) {
+    t.push('<b>LIVELLO ' + g.livello + '</b>  ' + (g.stato || ''));
+    t.push('vite <b>' + g.vite + '</b>   punti <b>' + g.punti + '</b>' + (g.combo > 1 ? '   combo ' + g.combo : ''));
+    if (g.energia !== undefined) t.push('energia ' + g.energia);
+  } else t.push('prima della partita');
+  t.push('lama <b>' + Math.round(dps) + '</b> dps' + (dps >= 400 ? ' <span class="verde">colpo pieno</span>' : ''));
+  if (f.fps) t.push('fps registrati ' + Math.round(f.fps));
+  if (f.gi) t.push('nemici in campo ' + f.gi.n.length);
+  $('#hud').innerHTML = t.join('<br>');
+}
+
+/* ==========================================================================
+   5. LINEA DEL TEMPO
+   ========================================================================== */
+var COL_EV = { colpo: '#49f08a', mancato: '#ffc247', danno: '#ff5a4a', livello: '#ffffff', ricentro: '#5aa0ff', altro: '#3c5a6e', roll: '#c76bff' };
+var COL_LIV = ['#0e2b3d', '#13334a', '#183d57', '#1d4664', '#235071', '#29597e'];
+
+function disegnaLinea() {
+  var cv = $('#linea'); if (!D.frame) return;
+  var w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+  cv.width = w * dpr; cv.height = h * dpr;
+  var c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, w, h);
+  var dur = D.t1 - D.t0, x = function (t) { return (t - D.t0) / dur * w; };
+  c.fillStyle = '#081420'; c.fillRect(0, 0, w, h);
+  D.livelli.forEach(function (l, k) {
+    c.fillStyle = COL_LIV[(l.livello - 1) % COL_LIV.length];
+    c.fillRect(x(l.t0), 0, Math.max(1, x(l.t1) - x(l.t0)), h);
+    c.fillStyle = '#8fd6f5'; c.font = '10px Trebuchet MS'; c.fillText('L' + l.livello, x(l.t0) + 3, 11);
+  });
+  /* eventi: i danni piu' alti, si vedono subito */
+  var alt = { danno: 0.85, mancato: 0.5, colpo: 0.4, livello: 1, ricentro: 0.3, altro: 0.25, roll: 0.6 };
+  D.eventi.forEach(function (e) {
+    var hh = h * alt[e.cl];
+    c.fillStyle = COL_EV[e.cl];
+    c.fillRect(Math.round(x(e.t)), h - hh, e.cl === 'danno' ? 2 : 1, hh);
+  });
+  disegnaCursore();
+}
+
+function disegnaCursore() {
+  var cv = $('#linea'); var c = cv.getContext('2d');
+  var w = cv.clientWidth, h = cv.clientHeight;
+  var px = ora / (D.t1 - D.t0) * w;
+  c.save();
+  c.fillStyle = 'rgba(91,233,255,0.9)'; c.fillRect(px - 1, 0, 2, h);
+  c.restore();
+}
+
+var cursPrec = -1;
+function aggiornaTempo() {
+  $('#tempo').textContent = (ora / 1000).toFixed(1) + ' / ' + ((D.t1 - D.t0) / 1000).toFixed(1) + ' s';
+  var px = Math.round(ora / (D.t1 - D.t0) * $('#linea').clientWidth);
+  if (px !== cursPrec) { cursPrec = px; disegnaLinea(); }
+}
+
+(function () {
+  var cv = $('#linea'), tieni = false;
+  function da(e) { var r = cv.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); }
+  cv.addEventListener('pointerdown', function (e) { if (!D.frame) return; tieni = true; cv.setPointerCapture(e.pointerId); pausa(); vai(da(e) * (D.t1 - D.t0)); });
+  cv.addEventListener('pointermove', function (e) { if (tieni) vai(da(e) * (D.t1 - D.t0)); });
+  cv.addEventListener('pointerup', function () { tieni = false; });
+})();
+
+/* ==========================================================================
+   6. PANNELLI: EVENTI, ANALISI, INFO
+   ========================================================================== */
+function riga(ev) {
+  var d = document.createElement('div');
+  d.className = 'ev ' + ev.cl;
+  d.innerHTML = '<span class="t"></span><span class="x"></span><div class="dett"></div>';
+  d.querySelector('.t').textContent = ((ev.t - D.t0) / 1000).toFixed(1);
+  d.querySelector('.x').textContent = ev.testo;
+  d.querySelector('.dett').textContent = ev.dett;
+  d.addEventListener('click', function () { pausa(); vai(ev.t - D.t0 - 1500); });
+  ev.el = d;
+  return d;
+}
+
+function riempiEventi() {
+  var s = $('#sEventi'); s.innerHTML = '';
+  if (!D.completa) {
+    var n = document.createElement('p'); n.className = 'nota';
+    n.textContent = 'Registrazione precedente al 1 ottobre 2026: nemici e proiettili non sono stati registrati, ' +
+                    (D.conLama ? '' : 'la lama e\' ricostruita (direzione giusta, posizione approssimata), ') +
+                    'gli eventi invece si\'.';
+    s.appendChild(n);
+  }
+  D.eventi.forEach(function (ev) { if (ev.t >= D.t0 - 1) s.appendChild(riga(ev)); });
+}
+
+var evAttuale = null;
+function segnaEventoAttuale(tAss) {
+  var scelto = null;
+  for (var i = D.eventi.length - 1; i >= 0; i--) if (D.eventi[i].t <= tAss) { scelto = D.eventi[i]; break; }
+  if (scelto === evAttuale) return;
+  if (evAttuale && evAttuale.el) evAttuale.el.classList.remove('attuale');
+  evAttuale = scelto;
+  if (scelto && scelto.el) {
+    scelto.el.classList.add('attuale');
+    if ($('#sEventi').classList.contains('on') && gioca) scelto.el.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+function pct(a, b) { return b ? Math.round(a * 100 / b) + '%' : '-'; }
+function media(a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; }
+
+function riempiAnalisi() {
+  var s = $('#sAnalisi'); s.innerHTML = '';
+  var righe = D.livelli.map(function (l) {
+    var dentro = function (e) { return e.t >= l.t0 && e.t <= l.t1; };
+    var ev = D.evt.filter(dentro);
+    var nati = ev.filter(function (e) { return e.e === 'gioco_nemico'; });
+    var colpi = ev.filter(function (e) { return e.e === 'gioco_colpo'; });
+    var mancati = ev.filter(function (e) { return e.e === 'gioco_mancato'; });
+    var danni = ev.filter(function (e) { return e.e === 'gioco_danno'; });
+    var cause = {};
+    mancati.forEach(function (m) { var c = causaMancato(m); cause[c] = (cause[c] || 0) + 1; });
+    var fuori = danni.filter(function (d) { return d.da && Math.abs(d.da.vista || 0) > 45; }).length;
+    /* tempo per abbattere: dalla nascita al colpo, con gli id */
+    var nascita = {}; nati.forEach(function (n) { if (n.id) nascita[n.id] = n.t; });
+    var tempi = colpi.filter(function (c) { return c.id && nascita[c.id]; }).map(function (c) { return (c.t - nascita[c.id]) / 1000; });
+    var fr = D.frame.filter(dentro).map(function (f) { return f.fps || 0; }).filter(function (x) { return x > 0; });
+    return { l: l, durata: (l.t1 - l.t0) / 1000, nati: nati.length, colpi: colpi.length,
+             pieni: colpi.filter(function (c) { return c.pieno; }).length, mancati: mancati.length, cause: cause,
+             danni: danni.length, fuori: fuori, tempo: media(tempi), fps: media(fr), fpsMin: fr.length ? Math.min.apply(null, fr) : null };
+  });
+  if (!righe.length) { s.innerHTML = '<p class="nota">Nessun livello giocato in questa registrazione.</p>'; return; }
+
+  var h = '<h3>PER LIVELLO</h3><table><tr><th></th>' + righe.map(function (r) { return '<th>L' + r.l.livello + '</th>'; }).join('') + '</tr>';
+  function rigaT(nome, f) { h += '<tr><td>' + nome + '</td>' + righe.map(function (r) { return '<td>' + f(r) + '</td>'; }).join('') + '</tr>'; }
+  rigaT('durata', function (r) { return Math.round(r.durata) + ' s'; });
+  rigaT('fine', function (r) { return r.l.fine === 'livello_ok' ? '<span class="verde">ok</span>' : r.l.fine === 'gameover' ? '<span class="rosso">game over</span>' : '-'; });
+  rigaT('nemici', function (r) { return r.nati; });
+  rigaT('colpiti', function (r) { return r.colpi; });
+  rigaT('pieni', function (r) { return pct(r.pieni, r.colpi); });
+  rigaT('fendenti a vuoto', function (r) { return r.mancati; });
+  rigaT('precisione', function (r) { return pct(r.colpi, r.colpi + r.mancati); });
+  rigaT('danni', function (r) { return r.danni ? '<span class="rosso">' + r.danni + '</span>' : 0; });
+  rigaT('danni fuori vista', function (r) { return r.fuori ? '<span class="giallo">' + r.fuori + '</span>' : 0; });
+  rigaT('tempo per abbattere', function (r) { return r.tempo === null ? '-' : r.tempo.toFixed(1) + ' s'; });
+  rigaT('fps medi / min', function (r) { return r.fps === null ? '-' : Math.round(r.fps) + ' / ' + Math.round(r.fpsMin); });
+  h += '</table>';
+
+  /* perche' i fendenti vanno a vuoto */
+  var tutte = {};
+  righe.forEach(function (r) { Object.keys(r.cause).forEach(function (k) { tutte[k] = (tutte[k] || 0) + r.cause[k]; }); });
+  var tot = Object.keys(tutte).reduce(function (a, k) { return a + tutte[k]; }, 0);
+  h += '<h3>FENDENTI A VUOTO: PERCHE\'</h3>';
+  if (!tot) h += '<p class="nota">nessuno</p>';
+  else {
+    h += '<table>';
+    Object.keys(tutte).sort(function (a, b) { return tutte[b] - tutte[a]; }).forEach(function (k) {
+      h += '<tr><td>' + k + '</td><td>' + tutte[k] + '</td><td>' + pct(tutte[k], tot) + '</td></tr>';
+    });
+    h += '</table><p class="nota">"troppo corto": il nemico era oltre la punta. "piu\' in alto / in basso": la lama ' +
+         'e\' passata sopra o sotto. "troppo presto": non era ancora a portata. Un fendente a vuoto e\' uno sopra ' +
+         '600 dps che non ha preso niente.</p>';
+  }
+  /* roll: quanti ne sono stati contati e dove sta, a occhio, la soglia - per
+     verso, perche' la spada ha una soglia sola e i due versi rollano diverso */
+  var rTutti = D.evt.filter(function (e) { return e.e === 'gioco_roll_riconosciuto' || e.e === 'gioco_roll_non_riconosciuto'; });
+  h += '<h3>ROLL</h3>';
+  if (!rTutti.length) {
+    h += '<p class="nota">Nessun tentativo di roll registrato (o registrazione precedente al 2 ottobre 2026).</p>';
+  } else {
+    var app = rTutti.some(function (e) { return e.fonte === 'app'; });
+    var versi = rTutti.some(function (e) { return e.verso; }) ? ['orario', 'antiorario'] : [null];
+    h += '<table><tr><td></td><td>riconosciuti</td><td>NON riconosciuti</td><td>non ric. con energia carica</td><td>soglia stimata</td>' +
+         (app ? '<td>soglia dell\'app</td>' : '') + '</tr>';
+    versi.forEach(function (v) {
+      var r = rTutti.filter(function (e) { return !v || e.verso === v; });
+      var rOk = r.filter(function (e) { return e.e === 'gioco_roll_riconosciuto'; });
+      var rNo = r.filter(function (e) { return e.e === 'gioco_roll_non_riconosciuto'; });
+      var maxNo = rNo.length ? Math.max.apply(null, rNo.map(function (e) { return e.dps; })) : null;
+      var minOk = rOk.length ? Math.min.apply(null, rOk.map(function (e) { return e.dps; })) : null;
+      var stima = (maxNo !== null && minOk !== null && maxNo < minOk) ? 'fra ' + maxNo + ' e ' + minOk + ' dps'
+                : (maxNo !== null && minOk === null) ? 'sopra ' + maxNo + ' dps'
+                : (minOk !== null && maxNo === null) ? 'sotto ' + minOk + ' dps'
+                : (maxNo === null) ? '-' : 'non chiara (si sovrappongono)';
+      var sApp = r.filter(function (e) { return e.soglia; }).map(function (e) { return e.soglia; });
+      h += '<tr><td>' + (v || 'tutti') + '</td><td>' + rOk.length + (minOk !== null ? ' (da ' + minOk + ' dps)' : '') + '</td>' +
+           '<td>' + (rNo.length ? '<span class="giallo">' + rNo.length + '</span> (fino a ' + maxNo + ' dps)' : 0) + '</td>' +
+           '<td>' + rNo.filter(function (e) { return e.carica; }).length + '</td><td>' + stima + '</td>' +
+           (app ? '<td>' + (sApp.length ? sApp[sApp.length - 1] + ' dps' : '-') + '</td>' : '') + '</tr>';
+    });
+    h += '</table>';
+    h += '<p class="nota">Con <code>game_blast_roll_source=spada</code> la soglia e\' il picco del roll della ' +
+         'calibrazione della spada x 0,35 x durezza (<code>lightsaber_battle_roll_start_hardness</code> per ' +
+         'partire, <code>lightsaber_battle_roll_blast_hardness</code> per l\'onda), una sola per i due versi. ' +
+         'Se un verso resta molto sotto l\'altro usa <code>game_blast_roll_source=app</code> con la calibrazione dei ' +
+         'roll (<code>lightsaber_roll_calib=1</code>): una soglia per verso, regolabile con ' +
+         '<code>game_blast_roll_factor</code>. Picchi misurati a 100 Hz: il firmware vede un po\' di piu\'.</p>';
+  }
+  s.innerHTML = h;
+
+  /* liste cliccabili */
+  [['DANNI', 'danno'], ['FENDENTI A VUOTO', 'mancato'], ['ROLL', 'roll']].forEach(function (p) {
+    var lista = D.eventi.filter(function (e) { return e.cl === p[1]; });
+    var t = document.createElement('h3'); t.textContent = p[0] + ' (' + lista.length + ')'; s.appendChild(t);
+    lista.forEach(function (ev) { s.appendChild(riga({ t: ev.t, cl: ev.cl, testo: ev.testo, dett: ev.dett })); });
+  });
+}
+
+function riempiInfo() {
+  var m = D.meta, c = D.cfg, s = $('#sInfo');
+  var h = '<h3>REGISTRAZIONE</h3><table>';
+  function r(a, b) { h += '<tr><td>' + a + '</td><td>' + b + '</td></tr>'; }
+  r('file', D.nome);
+  r('durata in VR', ((D.t1 - D.t0) / 1000).toFixed(1) + ' s');
+  r('fotogrammi', D.frame.length);
+  r('nemici e proiettili', D.completa ? 'registrati' : '<span class="giallo">non registrati</span>');
+  r('lama', D.conLama ? 'esatta' : '<span class="giallo">ricostruita</span>');
+  if (m.schermo) r('schermo', m.schermo.W + 'x' + m.schermo.H + ' (dpr ' + m.schermo.dpr + ')');
+  if (m.ua) r('telefono', m.ua.replace(/^.*?\(([^)]*)\).*$/, '$1'));
+  if (D.illeggibili) r('righe illeggibili', D.illeggibili);
+  h += '</table><h3>CONFIGURAZIONE DI QUELLA PARTITA</h3><table>';
+  ['scenario', 'fov_deg', 'lightsaber_blade_length_px', 'lightsaber_zoom', 'game_hit_assist_m', 'game_hit_assist_reach',
+   'game_hit_assist_vert_m', 'game_auto_recenter', 'game_drift_learning', 'render_adaptive'].forEach(function (k) {
+    if (c[k] !== undefined) r(k, c[k]);
+  });
+  h += '</table><h3>COMANDI</h3><p class="nota">Spazio: play/pausa. Frecce: un fotogramma (con Maiuscole: 1 s). ' +
+       'N / P: evento successivo / precedente del tipo scelto, ci si arriva 1,5 s prima. ' +
+       'Vista LIBERA: trascina per girare, rotella o due dita per lo zoom. Cliccando un evento si salta li\'.</p>';
+  s.innerHTML = h;
+}
+
+function pronta() {
+  $('#nomeFile').textContent = D.nome + ' - ' + ((D.t1 - D.t0) / 1000).toFixed(0) + ' s';
+  if (!renderer) preparaScena();
+  else { camOcchi.fov = D.cfg.fov_deg || 90; camOcchi.updateProjectionMatrix(); }
+  Object.keys(mesh).forEach(function (id) { gruppoNemici.remove(mesh[id]); }); mesh = {};
+  riempiEventi(); riempiAnalisi(); riempiInfo();
+  var av = $('#avvisoVista');
+  if (!D.completa) { av.textContent = 'registrazione vecchia: nemici non registrati'; av.style.display = 'block'; }
+  else av.style.display = 'none';
+  ora = 0; pausa(); ridimensiona();
+  /* si parte dall'inizio della prima partita, non dal countdown */
+  var primo = D.evt.find(function (e) { return e.e === 'gioco_stato' && e.stato === 'gioco'; });
+  if (primo) vai(Math.max(0, primo.t - D.t0 - 2000));
+}
+
+/* ==========================================================================
+   7. COMANDI
+   ========================================================================== */
+$('#bPlay').addEventListener('click', function () { if (!D.frame) return; gioca ? pausa() : play(); });
+$('#bInizio').addEventListener('click', function () { pausa(); vai(0); });
+$('#bIndFot').addEventListener('click', function () { passoFrame(-1); });
+$('#bAvFot').addEventListener('click', function () { passoFrame(1); });
+$('#bEvPrec').addEventListener('click', function () { saltaEvento(-1); });
+$('#bEvSucc').addEventListener('click', function () { saltaEvento(1); });
+$('#bApri').addEventListener('click', apriScelta);
+$('#bApri2').addEventListener('click', function () { $('#fApri').click(); });
+$('#fApri').addEventListener('change', function () { var f = this.files && this.files[0]; this.value = ''; if (f) daFile(f); });
+document.querySelectorAll('#viste button').forEach(function (b) {
+  b.addEventListener('click', function () {
+    vista = b.dataset.vista;
+    document.querySelectorAll('#viste button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    disegna();
+  });
+});
+document.querySelectorAll('#schede button').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.querySelectorAll('#schede button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    document.querySelectorAll('.scheda').forEach(function (s) { s.classList.remove('on'); });
+    $('#s' + b.dataset.scheda.charAt(0).toUpperCase() + b.dataset.scheda.slice(1)).classList.add('on');
+  });
+});
+document.addEventListener('keydown', function (e) {
+  if (!D.frame || e.target.tagName === 'SELECT') return;
+  if (e.key === ' ') { e.preventDefault(); gioca ? pausa() : play(); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); if (e.shiftKey) { pausa(); vai(ora + 1000); } else passoFrame(1); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); if (e.shiftKey) { pausa(); vai(ora - 1000); } else passoFrame(-1); }
+  else if (e.key === 'n' || e.key === 'N') saltaEvento(1);
+  else if (e.key === 'p' || e.key === 'P') saltaEvento(-1);
+});
+
+/* vista libera: trascinare gira, rotella e pizzico fanno lo zoom */
+(function () {
+  var cv = $('#gl'), punti = {}, distPinch = 0;
+  cv.addEventListener('pointerdown', function (e) { punti[e.pointerId] = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', function (e) {
+    var p = punti[e.pointerId]; if (!p) return;
+    var ids = Object.keys(punti);
+    if (ids.length === 2) {
+      var a = punti[ids[0]], b = punti[ids[1]];
+      p.x = e.clientX; p.y = e.clientY;
+      var d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (distPinch) orbita.dist = Math.max(2, Math.min(25, orbita.dist * distPinch / d));
+      distPinch = d;
+    } else {
+      if (vista !== 'libera') { vista = 'libera'; document.querySelectorAll('#viste button').forEach(function (x) { x.classList.toggle('on', x.dataset.vista === 'libera'); }); }
+      orbita.yaw -= (e.clientX - p.x) * 0.008;
+      orbita.pitch = Math.max(0.05, Math.min(1.5, orbita.pitch + (e.clientY - p.y) * 0.006));
+      p.x = e.clientX; p.y = e.clientY;
+    }
+    if (!gioca) disegna();
+  });
+  function fine(e) { delete punti[e.pointerId]; distPinch = 0; }
+  cv.addEventListener('pointerup', fine); cv.addEventListener('pointercancel', fine);
+  cv.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    orbita.dist = Math.max(2, Math.min(25, orbita.dist * (e.deltaY > 0 ? 1.1 : 0.9)));
+    if (vista !== 'libera') return;
+    if (!gioca) disegna();
+  }, { passive: false });
+})();
+
+/* trascinare un file sulla pagina */
+['dragenter', 'dragover'].forEach(function (n) { document.addEventListener(n, function (e) { e.preventDefault(); $('#trascina').style.display = 'flex'; }); });
+['dragleave', 'drop'].forEach(function (n) { document.addEventListener(n, function (e) { e.preventDefault(); $('#trascina').style.display = 'none'; }); });
+document.addEventListener('drop', function (e) { var f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) daFile(f); });
+
+/* ==========================================================================
+   8. AVVIO
+   ========================================================================== */
+(function avvio() {
+  if (!window.THREE) { alert('three.js non caricato: serve la rete la prima volta'); return; }
+  var q = new URLSearchParams(location.search);
+  if (q.get('idb')) daIdb(q.get('idb'));
+  else if (q.get('file')) daUrl(q.get('file'));
+  else apriScelta();
+})();
+</script>
+</body>
+</html>
