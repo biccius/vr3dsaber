@@ -2,3 +2,4 @@
 node_modules/
 .dev.vars
 __pycache__/
+README.md
