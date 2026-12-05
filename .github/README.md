@@ -1,68 +1,70 @@
 # Lightsaber 3D Trainer
 
-**Allenamento in realtà virtuale con una spada laser vera.** La spada EVA01 si collega al telefono via Bluetooth, il telefono va in un visore cardboard e nel visore la lama si muove esattamente come quella che hai in mano: i nemici arrivano da tutte le direzioni e vanno colpiti, deviati o spazzati via con un'onda d'urto.
+**Virtual reality training with a real lightsaber.** The EVA01 saber connects to your phone over Bluetooth, the phone goes into a cardboard headset, and inside the headset the blade moves exactly like the one in your hand: enemies come from every direction and must be struck, deflected or swept away with a shockwave.
 
-L'app gira **interamente nel telefono**, senza server e senza installazioni: è una pagina web che si installa come app e funziona anche offline.
+The app runs **entirely on the phone**, with no server and no install step: it is a web page that installs as an app and also works offline.
 
-**Prova:** https://vr3dsaber.fabrizio-benatti.it
+**Try it:** https://vr3dsaber.fabrizio-benatti.it
 
 ---
 
-## Come funziona
+## How it works
 
 ```
- Spada EVA01                     Telefono (browser)                         Visore
+ EVA01 saber                     Phone (browser)                            Headset
 ┌─────────────┐   Bluetooth LE   ┌──────────────────────────────────────┐   ┌───────────┐
-│ IMU 6 assi  │ ───────────────▶ │ Web Bluetooth → fusione sensori →    │ ─▶│ vista     │
-│ (gyro+acc)  │   pacchetti IMU  │ calibrazione → scena 3D (three.js)   │   │ stereo    │
-│ firmware    │ ◀─────────────── │ → gioco, audio, HUD                  │   │ cardboard │
-└─────────────┘     comandi      └──────────────────────────────────────┘   └───────────┘
+│ 6-axis IMU  │ ───────────────▶ │ Web Bluetooth → sensor fusion →      │ ─▶│ stereo    │
+│ (gyro+acc)  │   IMU packets    │ calibration → 3D scene (three.js)    │   │ view      │
+│ firmware    │ ◀─────────────── │ → game, audio, HUD                   │   │ cardboard │
+└─────────────┘     commands     └──────────────────────────────────────┘   └───────────┘
 ```
 
-1. **Collegamento** – la pagina usa **Web Bluetooth** per connettersi alla spada e ricevere in continuo i dati del sensore di movimento (giroscopio e accelerometro) insieme all'orientamento già calcolato a bordo.
-2. **Orientamento** – i dati vengono fusi nel browser per ottenere l'assetto della lama in tempo reale, compensando derive del giroscopio, effetti della temperatura ed errori di scala.
-3. **Calibrazione guidata** – prima di giocare una breve procedura, senza pulsanti, chiede di tenere la spada in alcune pose (a terra, avanti, a destra, in alto) e allinea la lama virtuale a quella reale. Si possono calibrare anche i movimenti di rotazione del polso, che variano da giocatore a giocatore.
-4. **Realtà virtuale** – la scena è disegnata con **three.js** in vista stereoscopica per il visore (oppure in vista singola, con il telefono in mano); la testa si orienta con i sensori del telefono.
-5. **Gioco** – sei livelli di difficoltà crescente: nemici che si avvicinano da settori sempre più ampi, tiratori i cui colpi vanno deviati, nemici corazzati, ondate a ritmo nel livello finale. Un rapido roll della spada scatena l'onda d'urto. Voci, musica ed effetti sonori accompagnano la partita.
+1. **Connection** – the page uses **Web Bluetooth** to connect to the saber and continuously receive motion sensor data (gyroscope and accelerometer) together with the orientation already computed on board.
+2. **Orientation** – the data is fused in the browser to track the blade's attitude in real time, compensating for gyroscope drift, temperature effects and scale errors.
+3. **Guided calibration** – before playing, a short button-free procedure asks you to hold the saber in a few poses (on the ground, forward, right, up) and aligns the virtual blade with the real one. Wrist rolls, which vary from player to player, can be calibrated too.
+4. **Virtual reality** – the scene is rendered with **three.js** in stereoscopic view for the headset (or in single view, phone in hand); the head is tracked with the phone's own sensors.
+5. **Game** – six levels of increasing difficulty: enemies approaching from ever wider sectors, shooters whose bolts must be deflected, armored enemies, rhythm waves in the final level. A quick roll of the saber unleashes the shockwave. Voices, music and sound effects accompany the match.
 
-## Funzioni principali
+## Main features
 
-- **App installabile (PWA)** – da Chrome per Android: *menu → Installa app*. Dopo la prima apertura pagine, script, audio e motore 3D restano nel telefono e l'app parte anche senza rete.
-- **Configuratore** – oltre cento parametri (vista 3D, posizione della lama, difficoltà, sensori, audio…) modificabili da una pagina dedicata, validati e salvati nel browser; si possono esportare e importare.
-- **Registrazioni** – le sessioni possono essere registrate nel telefono, scaricate o condivise.
-- **Rivedi** – una partita registrata si riguarda come un filmato, da più punti di vista, con l'analisi livello per livello.
-- **Verifica** – riproduce i dati grezzi di una sessione per controllare il comportamento del codice dopo una modifica.
+- **Installable app (PWA)** – in Chrome for Android: *menu → Install app*. After the first visit, pages, scripts, audio and the 3D engine stay on the phone and the app starts even without a network.
+- **Configurator** – over a hundred settings (3D view, blade position, difficulty, sensors, audio…) editable from a dedicated page, validated and saved in the browser; they can be exported and imported.
+- **Recordings** – sessions can be recorded on the phone, downloaded or shared.
+- **Review** – a recorded match can be watched again like a movie, from several viewpoints, with a level-by-level analysis.
+- **Verify** – replays the raw data of a session to check how the code behaves after a change.
 
-## Requisiti
+## Requirements
 
-- Spada **EVA01** con il firmware EVA01_CORE.
-- Telefono Android con **Chrome** (serve Web Bluetooth e una connessione HTTPS).
-- Un visore cardboard, per la modalità VR.
+- An **EVA01** saber running the EVA01_CORE firmware.
+- An Android phone with **Chrome** (Web Bluetooth and an HTTPS connection are required).
+- A cardboard headset, for VR mode.
 
-> Su iPhone Safari non supporta Web Bluetooth: serve un browser che lo supporti, come Bluefy.
+> On iPhone, Safari does not support Web Bluetooth: use a browser that does, such as Bluefy.
 
-## Struttura del progetto
+> The app's interface is in Italian.
 
-| Percorso | Contenuto |
+## Project structure
+
+| Path | Contents |
 |---|---|
-| `index.html` | il Trainer: scena 3D, gioco e schema di tutti i parametri |
-| `js/saber-ble/` | collegamento Bluetooth, protocollo della spada, fusione dei sensori, calibrazioni, interfaccia |
-| `js/game/` | livelli, nemici, effetti, audio e logica di gioco |
-| `js/web/` | salvataggio di configurazione e registrazioni nel browser |
-| `config_gui.html` | configuratore dei parametri |
-| `logs.html`, `rivedi.html` | registrazioni e rivisitazione delle partite |
-| `config.txt` | valori predefiniti della configurazione |
-| `mp3/` | musica, voci ed effetti sonori |
-| `sw.js`, `manifest.webmanifest` | funzionamento offline e installazione come app |
-| `docs/BLE_API.md` | descrizione dell'interfaccia Bluetooth della spada |
+| `index.html` | the Trainer: 3D scene, game and the schema of every setting |
+| `js/saber-ble/` | Bluetooth link, saber protocol, sensor fusion, calibrations, UI |
+| `js/game/` | levels, enemies, effects, audio and game logic |
+| `js/web/` | in-browser storage for configuration and recordings |
+| `config_gui.html` | settings configurator |
+| `logs.html`, `rivedi.html` | recordings and match review |
+| `config.txt` | default configuration values |
+| `mp3/` | music, voices and sound effects |
+| `sw.js`, `manifest.webmanifest` | offline support and app installation |
+| `docs/BLE_API.md` | description of the saber's Bluetooth interface (Italian) |
 
-## Pubblicazione
+## Deployment
 
-Il sito è statico: ogni push su `main` viene pubblicato automaticamente su Cloudflare Workers. Dopo una modifica va aggiornata la costante `VERSIONE` in `sw.js`, così i telefoni con l'app installata scaricano la nuova versione alla prima apertura online.
+The site is static: every push to `main` is deployed automatically to Cloudflare Workers. After a change, bump the `VERSIONE` constant in `sw.js` so that phones with the app installed fetch the new version the next time they open it online.
 
-## Progetti collegati
+## Related projects
 
-- **[Saber Lite](https://eva01.fabrizio-benatti.it)** – l'app per controllare la spada dal telefono: colori, suoni e aggiornamento del firmware.
+- **[Saber Lite](https://eva01.fabrizio-benatti.it)** – the companion app to control the saber from your phone: colors, sounds and firmware updates.
 
 ---
 
